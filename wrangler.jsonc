@@ -3,5 +3,7 @@
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
-  "rules": [{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }]
+  "rules": [
+    { "type": "Text", "globs": ["**/*.rb"], "fallthrough": true },
+{ "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }]
 }
