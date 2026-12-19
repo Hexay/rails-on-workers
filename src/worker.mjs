@@ -34,14 +34,14 @@ function debugHeaders(headers, memory, cold, ms) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     const cold = !railsPromise;
     railsPromise ??= bootRails();
     const { vm, memory, bridge } = await railsPromise;
     const url = new URL(request.url);
     const t0 = Date.now();
 
-    if (url.pathname === "/__eval") {
+    if (url.pathname === "/__eval" && env.ALLOW_EVAL === "1") {
       let body;
       try {
         body = vm.eval(url.searchParams.get("e") ?? "RUBY_DESCRIPTION").toString();
