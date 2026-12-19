@@ -1,21 +1,9 @@
-import { DefaultRubyVM } from "@ruby/wasm-wasi/dist/browser";
-import rubyModule from "../build/image/app.stripped.wasm";
-import bridgeSource from "./bridge.rb";
+import snapshot from "../build/image/snapshot.wasm";
+import { restoreRuby } from "./restore.mjs";
 
-let railsPromise;
-const stats = {};
-
-async function bootRails() {
-  let t = Date.now();
-  const { vm, instance } = await DefaultRubyVM(rubyModule, { consolePrint: true });
-  stats.vmMs = Date.now() - t;
-  stats.vmMib = (instance.exports.memory.buffer.byteLength / 2 ** 20).toFixed(1);
-  t = Date.now();
-  globalThis.__rubyNull = null;
-  vm.eval(bridgeSource);
-  stats.railsMs = Date.now() - t;
-  return { vm, memory: instance.exports.memory, bridge: vm.eval("WorkerBridge") };
-}
+// Global scope: instantiating the snapshot restores an already-booted Rails. No Ruby runs here.
+const ruby = restoreRuby(snapshot);
+let requests = 0;
 
 function toBase64(bytes) {
   let s = "";
@@ -23,49 +11,27 @@ function toBase64(bytes) {
   return btoa(s);
 }
 
-function debugHeaders(headers, memory, cold, ms) {
-  headers.set("x-cold", String(cold));
-  headers.set("x-vm-ms", String(stats.vmMs));
-  headers.set("x-rails-boot-ms", String(stats.railsMs));
-  headers.set("x-request-ms", String(ms));
-  headers.set("x-wasm-mib-after-vm-init", stats.vmMib);
-  headers.set("x-wasm-mib", (memory.buffer.byteLength / 2 ** 20).toFixed(1));
-  return headers;
-}
-
 export default {
-  async fetch(request, env) {
-    const cold = !railsPromise;
-    railsPromise ??= bootRails();
-    const { vm, memory, bridge } = await railsPromise;
-    const url = new URL(request.url);
-    const t0 = Date.now();
-
-    if (url.pathname === "/__eval" && env.ALLOW_EVAL === "1") {
-      let body;
-      try {
-        body = vm.eval(url.searchParams.get("e") ?? "RUBY_DESCRIPTION").toString();
-      } catch (e) {
-        return new Response(String(e), { status: 500 });
-      }
-      return new Response(body + "\n", { headers: debugHeaders(new Headers(), memory, cold, Date.now() - t0) });
-    }
-
-    const req = {
-      method: request.method,
-      url: request.url,
-      headers: JSON.stringify(Object.fromEntries(request.headers)),
-      body: toBase64(new Uint8Array(await request.arrayBuffer())),
-    };
+  async fetch(request) {
+    const t0 = performance.now();
     let res;
     try {
-      res = JSON.parse(bridge.call("call", vm.wrap(req)).toString());
+      res = ruby.call({
+        method: request.method,
+        url: request.url,
+        headers: Object.fromEntries(request.headers),
+        body: toBase64(new Uint8Array(await request.arrayBuffer())),
+      });
     } catch (e) {
-      return new Response(String(e), { status: 500 });
+      console.error(String(e));
+      return new Response("Internal Server Error", { status: 500 });
     }
     const headers = new Headers();
     for (const [k, v] of res.headers) for (const one of [].concat(v)) headers.append(k, one);
+    headers.set("x-isolate-request", String(++requests));
+    headers.set("x-request-ms", (performance.now() - t0).toFixed(1));
+    headers.set("x-wasm-mib", (ruby.instance.exports.memory.buffer.byteLength / 2 ** 20).toFixed(1));
     const body = Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0));
-    return new Response(body.length ? body : null, { status: res.status, headers: debugHeaders(headers, memory, cold, Date.now() - t0) });
+    return new Response(body.length ? body : null, { status: res.status, headers });
   },
 };
