@@ -7,7 +7,8 @@ import { applySchema, durableDb } from "./durable_db.mjs";
 import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
 
-// Global scope: instantiating the snapshot restores an already-booted Rails. No Ruby runs here.
+// Global scope: instantiating the snapshot restores an already-booted Rails within the startup CPU
+// allowance. No Ruby runs here.
 const ruby = restoreRuby(snapshot, { files: treeFromBlob(lazyIndex, lazyBlob) });
 let requests = 0;
 
@@ -44,8 +45,7 @@ export class RailsApp extends DurableObject {
   }
 }
 
+// Not routed publicly; src/router.mjs is the entry point.
 export default {
-  fetch(request, env) {
-    return env.RAILS.get(env.RAILS.idFromName("main")).fetch(request);
-  },
+  fetch: () => new Response("Not found", { status: 404 }),
 };

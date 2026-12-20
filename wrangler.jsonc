@@ -1,5 +1,6 @@
 {
-  "name": "rails-on-workers",
+  "name": "rails-on-workers-app",
+  "workers_dev": false,
   "main": "src/worker.mjs",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],

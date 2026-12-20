@@ -1,0 +1,11 @@
+{
+  "name": "rails-on-workers",
+  "main": "../src/router.mjs",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "RAILS", "class_name": "RailsApp", "script_name": "rails-on-workers-app" }] },
+  // v1/v2: this script hosted RailsApp itself before the split
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["RailsApp"] },
+    { "tag": "v2", "deleted_classes": ["RailsApp"] }
+  ]
+}
