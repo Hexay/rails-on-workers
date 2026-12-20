@@ -1,14 +1,25 @@
 # Runs once at build time; the resulting VM state is what the Worker starts from. see tools/snapshot/build.mjs
 ENV["RAILS_ENV"] ||= "wasm"
+$LOAD_PATH.unshift("/worker_runtime")
 require "/rails/config/environment"
 require "json"
 require "base64"
 
+# Entry points the JS host drives (src/host.mjs `drive`): start a unit of work in a fiber, then resume it
+# until it reports {"type":"done"}. Each call returns one JSON message.
 module WorkerBridge
-  # request_json: {method, url, headers: {..}, body: base64}; returns JSON {status, headers, body: base64}
-  def self.call(request_json)
+  def self.start_request(request_json) = start { { response: serve(JSON.parse(request_json)) } }
+
+  def self.start
     reseed unless @reseeded
-    req = JSON.parse(request_json)
+    @fiber = Fiber.new { JSON.generate({ type: "done" }.merge(yield || {})) }
+    @fiber.resume
+  end
+
+  def self.resume = @fiber.resume
+
+  # req: {method, url, headers: {..}, body: base64}; returns {status, headers, body: base64}
+  def self.serve(req)
     opts = { method: req["method"], input: Base64.decode64(req["body"]) }
     req["headers"].each do |k, v|
       key = k.upcase.tr("-", "_")
@@ -19,7 +30,7 @@ module WorkerBridge
     out = +""
     body.each { |chunk| out << chunk }
     body.close if body.respond_to?(:close)
-    JSON.generate(status: status, headers: headers.to_a, body: Base64.strict_encode64(out))
+    { status: status, headers: headers.to_a, body: Base64.strict_encode64(out) }
   end
 
   # The PRNG state is frozen into the snapshot, so every isolate would otherwise produce the same sequence.
@@ -31,12 +42,24 @@ module WorkerBridge
   def self.snapshot_ready! = @reseeded = false
 end
 
-Rails.application.eager_load!
-
+# The Worker has almost no gem files on disk, so code paths are exercised now and frozen into the snapshot.
 module SnapshotWarmup
-  # Fire every registered `autoload` now; loading can register more, so repeat until none are left.
   FRAMEWORKS = /\A(Rack|Rails|Action[A-Z]\w+|Active[A-Z]\w+|AbstractController|Arel|Mime|I18n|TZInfo|Propshaft)(::|\z)/
+  PATHS = %w[/up /__warmup_missing / /echo?a=1 /posts /posts/0].freeze
 
+  def self.start
+    WorkerBridge.start do
+      # the default migrations path is relative to the working directory, which is "/" here
+      ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate").to_s).migrate
+      Rails.application.eager_load!
+      resolve_autoloads
+      exercise_models
+      PATHS.each { |path| WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {}, "body" => "") }
+      nil
+    end
+  end
+
+  # Fire every registered framework `autoload` now; loading can register more, so repeat until none are left.
   def self.resolve_autoloads
     tried = {}
     loop do
@@ -55,12 +78,16 @@ module SnapshotWarmup
       end
     end
   end
-end
-SnapshotWarmup.resolve_autoloads
 
-# The Worker has no gem files on disk, so every lazy `require` on a request path must fire before the snapshot.
-%w[/up /__warmup_missing / /echo?a=1].each do |path|
-  WorkerBridge.call(JSON.generate(method: "GET", url: "http://localhost#{path}", headers: {}, body: ""))
+  # Write paths can't be warmed over HTTP (CSRF), so drive each model through its lifecycle and undo it.
+  def self.exercise_models
+    ApplicationRecord.descendants.each do |model|
+      model.transaction do
+        model.new.save
+        model.first
+        model.count
+        raise ActiveRecord::Rollback
+      end
+    end
+  end
 end
-WorkerBridge.snapshot_ready!
-GC.start

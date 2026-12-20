@@ -1,18 +1,21 @@
 import { File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
 import { RubyVM } from "@ruby/wasm-wasi/dist/vm";
+import { createHost, drive } from "./host.mjs";
 
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
 // ran at build time and their effects are baked into the module's memory and globals.
-// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, call}.
+// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, call}.
 export function restoreRuby(module, { print = console.log, files = new Map() } = {}) {
   const decoder = new TextDecoder();
-  const stdio = (fd) => {
+  const stdio = () => {
     const file = new OpenFile(new File([]));
     file.fd_write = (data) => { print(decoder.decode(data).replace(/\n$/, "")); return { ret: 0, nwritten: data.byteLength }; };
     return file;
   };
+  const host = createHost();
+  files.set("__host", host.directory);
   // fd numbering must match the build-time host: 0-2 stdio, 3 the "/" preopen
-  const wasi = new WASI([], [], [new OpenFile(new File([])), stdio(1), stdio(2), new PreopenDirectory("/", files)], { debug: false });
+  const wasi = new WASI([], [], [new OpenFile(new File([])), stdio(), stdio(), new PreopenDirectory("/", files)], { debug: false });
   const vm = new RubyVM();
   const imports = { wasi_snapshot_preview1: wasi.wasiImport };
   vm.addToImports(imports);
@@ -24,11 +27,12 @@ export function restoreRuby(module, { print = console.log, files = new Map() } =
   vm.guest._registry0 = new FinalizationRegistry(instance.exports["canonical_abi_drop_rb-abi-value"]);
 
   let bridge;
+  const message = (method, ...args) => JSON.parse(bridge.call(method, ...args).toString());
   const call = (request) => {
     bridge ??= vm.eval("WorkerBridge");
     // a JSON string is a valid Ruby double-quoted literal once "#" can't start an interpolation
     const literal = JSON.stringify(JSON.stringify(request)).replaceAll("#", "\\u0023");
-    return JSON.parse(bridge.call("call", vm.eval(literal)).toString());
+    return drive(host.db, message("start_request", vm.eval(literal)), () => message("resume")).response;
   };
-  return { vm, instance, call };
+  return { vm, instance, host, call };
 }

@@ -1,26 +1,23 @@
 #!/usr/bin/env bash
-# Boot the Worker in local workerd, hit it cold and warm, print headers + body, then stop it.
-# usage: tools/smoke.sh ['ruby code'] [path]
+# Boot the Worker in local workerd, run a command against it, then stop it.
+# usage: tools/smoke.sh [command ...]   ({} in the command is replaced by the base URL; default: GET /up twice)
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-8787}"
-LOG="${LOG:-$ROOT/.wrangler/smoke.log}"
-CODE="${1:-RUBY_DESCRIPTION}"
-URLPATH="${2:-/}"
+LOG="$ROOT/.wrangler/smoke.log"
+BASE="http://127.0.0.1:$PORT"
 mkdir -p "$(dirname "$LOG")"
 
 cd "$ROOT"
-WRANGLER_SEND_METRICS=false setsid npx wrangler dev --local --port "$PORT" > "$LOG" 2>&1 < /dev/null &
+WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev --local --port "$PORT" > "$LOG" 2>&1 < /dev/null &
 PID=$!
 trap 'kill -TERM -- -$PID 2>/dev/null' EXIT
 
-req() {
-  curl -s -D - --max-time "${REQ_TIMEOUT:-30}" --get --data-urlencode "e=$CODE" "http://127.0.0.1:$PORT$URLPATH" \
-    | grep -iv '^date\|^content-length\|^transfer-encoding\|^content-type' | head -n "${LINES_MAX:-40}"
-}
-
-curl -s -o /dev/null --retry 60 --retry-connrefused --retry-delay 1 --max-time 120 "http://127.0.0.1:$PORT/__ping" \
+curl -s -o /dev/null --retry 60 --retry-connrefused --retry-delay 1 --max-time 120 "$BASE/up" \
   || { echo "server did not start"; tail -n 30 "$LOG"; exit 1; }
-echo "== cold"; req
-echo "== warm"; req
-echo "== log tail"; grep -v '^\s*$' "$LOG" | tail -n "${LOG_TAIL:-12}"
+if [ $# -eq 0 ]; then
+  for i in 1 2; do curl -s -o /dev/null -D - -w 'total=%{time_total}s\n' "$BASE/up" | grep -i '^HTTP\|^x-\(isolate\|wasm\)\|total='; done
+else
+  "${@//\{\}/$BASE}"
+fi
+echo "== log tail"; grep -v '^\s*$\|explorer/api\|Useful routes\|curl -X\|OpenAPI' "$LOG" | tail -n "${LOG_TAIL:-8}" | cut -c1-300

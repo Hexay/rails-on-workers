@@ -1,0 +1,75 @@
+import { Directory, File } from "@bjorn3/browser_wasi_shim";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const ROLLBACK = Symbol("rollback");
+
+// A virtual file whose content is computed, from the bytes last written to `input`, each time it is opened.
+// gotcha: Ruby opens files without its VM lock, so a handler must never call back into the VM.
+class HostCall extends File {
+  constructor(input, handler) {
+    super([]);
+    this.input = input;
+    this.handler = handler;
+  }
+  path_open(oflags, rights, fdflags) {
+    this.data = encoder.encode(this.handler(decoder.decode(this.input.data)));
+    return super.path_open(oflags, rights, fdflags);
+  }
+}
+
+function toBase64(bytes) {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+const encodeValue = (v) => {
+  if (v instanceof ArrayBuffer) return { $blob: toBase64(new Uint8Array(v)) };
+  if (ArrayBuffer.isView(v)) return { $blob: toBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+  return typeof v === "bigint" ? Number(v) : v;
+};
+
+// The Ruby side is ruby/durable_sqlite.rb. `host.db` must be set to a {exec(sql, binds, batch), transaction(fn)}
+// database before Ruby runs a query.
+export function createHost() {
+  const host = { db: null, directory: null };
+  const sql = (payload) => {
+    const { sql, binds, batch } = JSON.parse(payload);
+    try {
+      const { cols, rows, changes } = host.db.exec(sql, binds, batch);
+      return JSON.stringify({ cols, rows: rows.map((row) => row.map(encodeValue)), changes });
+    } catch (e) {
+      return JSON.stringify({ error: String(e.message ?? e) });
+    }
+  };
+  const input = new File([]);
+  host.directory = new Directory(new Map([["in", input], ["sql", new HostCall(input, sql)]]));
+  return host;
+}
+
+// Run one unit of Ruby work to completion. Ruby runs in a fiber and yields {type: "txn_begin"} /
+// {type: "txn_end", commit} around each transaction (see docs/database.md); everything between the two
+// runs inside db.transaction. `first` is the message from starting the fiber, `resume` continues it.
+// Returns the final {type: "done", ...} message.
+export function drive(db, first, resume) {
+  const runTransaction = () => {
+    try {
+      db.transaction(() => {
+        let message = resume();
+        while (message.type !== "txn_end") message = step(message);
+        if (!message.commit) throw ROLLBACK;
+      });
+    } catch (e) {
+      if (e !== ROLLBACK) throw e;
+    }
+    return resume();
+  };
+  const step = (message) => {
+    if (message.type === "txn_begin") return runTransaction();
+    throw new Error(`unexpected message from Ruby: ${JSON.stringify(message)}`);
+  };
+  let message = first;
+  while (message.type !== "done") message = step(message);
+  return message;
+}

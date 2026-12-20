@@ -1,0 +1,4 @@
+<% content_for :title, @post.title %>
+<h1><%= @post.title %></h1>
+<%= simple_format @post.body %>
+<p>Created <%= @post.created_at.to_fs(:long) %> · <%= link_to "All posts", posts_path %></p>

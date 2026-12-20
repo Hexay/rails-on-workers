@@ -1,37 +1,51 @@
 // Boot Rails once in Node, then bake the VM's memory and globals into a new module.
 // usage: node tools/snapshot/build.mjs bare-ruby.wasm fs-root rails-app-dir boot.rb out.wasm
+// Also writes out.lazyfs.{bin,json} (files the Worker may still read) and out.schema.json.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Directory, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
 import { RubyVM } from "@ruby/wasm-wasi";
+import { createHost, drive } from "../../src/host.mjs";
 import { loadTree } from "./hostfs.mjs";
 import { packLazyFiles } from "./lazyfs.mjs";
+import { nodeDb } from "./nodesql.mjs";
 import { bakeSnapshot, exportMutableGlobals, globalExportName, listGlobals, parseSections } from "./wasm.mjs";
 
 const [src, fsRoot, appDir, bootFile, out] = process.argv.slice(2);
+const sibling = (ext) => out.replace(/\.wasm$/, `.${ext}`);
 const original = readFileSync(src);
 const mib = (n) => (n / 2 ** 20).toFixed(1);
 
-const out1 = new OpenFile(new File([]));
-out1.fd_write = (data) => { process.stderr.write(data); return { ret: 0, nwritten: data.byteLength }; };
-// fd layout must match src/restore.mjs
+const stdio = new OpenFile(new File([]));
+stdio.fd_write = (data) => { process.stderr.write(data); return { ret: 0, nwritten: data.byteLength }; };
+const host = createHost();
+host.db = nodeDb();
 const tree = loadTree(resolve(fsRoot));
 tree.set("rails", new Directory(loadTree(resolve(appDir))));
-const wasi = new WASI([], ["RAILS_ENV=wasm"], [new OpenFile(new File([])), out1, out1, new PreopenDirectory("/", tree)], { debug: false });
+tree.set("worker_runtime", new Directory(loadTree(resolve(import.meta.dirname, "../../ruby"))));
+tree.set("__host", host.directory);
+// fd layout must match src/restore.mjs
+const wasi = new WASI([], ["RAILS_ENV=wasm"], [new OpenFile(new File([])), stdio, stdio, new PreopenDirectory("/", tree)], { debug: false });
+
 const module = await WebAssembly.compile(exportMutableGlobals(original));
 let t = performance.now();
 const { vm, instance } = await RubyVM.instantiateModule({ module, wasip1: wasi });
 const initMs = performance.now() - t;
 t = performance.now();
 vm.eval(readFileSync(bootFile, "utf8"));
+const message = (rb) => JSON.parse(vm.eval(rb).toString());
+drive(host.db, message("SnapshotWarmup.start"), () => message("WorkerBridge.resume"));
+vm.eval("WorkerBridge.snapshot_ready!; GC.start");
 console.log(`ruby init ${initMs.toFixed(0)} ms, boot ${(performance.now() - t).toFixed(0)} ms`);
 
 const loadedJson = vm.eval(`require "json"; $LOADED_FEATURES.to_json`).toString();
 writeFileSync(`${out}.loaded.json`, loadedJson);
 const lazy = packLazyFiles(resolve(fsRoot), resolve(appDir), JSON.parse(loadedJson));
-writeFileSync(out.replace(/\.wasm$/, ".lazyfs.bin"), lazy.blob);
-writeFileSync(out.replace(/\.wasm$/, ".lazyfs.json"), JSON.stringify(lazy.index));
-console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.blob.length)} MiB`);
+writeFileSync(sibling("lazyfs.bin"), lazy.blob);
+writeFileSync(sibling("lazyfs.json"), JSON.stringify(lazy.index));
+const schema = host.db.dumpSchema();
+writeFileSync(sibling("schema.json"), JSON.stringify(schema));
+console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.blob.length)} MiB; schema: ${schema.statements.length} statements`);
 
 const globals = new Map();
 for (const g of listGlobals(parseSections(original)).filter((g) => g.mutable)) {
