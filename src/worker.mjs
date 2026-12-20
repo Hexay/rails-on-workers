@@ -1,8 +1,11 @@
 import snapshot from "../build/image/snapshot.wasm";
+import lazyIndex from "../build/image/snapshot.lazyfs.json";
+import lazyBlob from "../build/image/snapshot.lazyfs.bin";
+import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
 
 // Global scope: instantiating the snapshot restores an already-booted Rails. No Ruby runs here.
-const ruby = restoreRuby(snapshot);
+const ruby = restoreRuby(snapshot, { files: treeFromBlob(lazyIndex, lazyBlob) });
 let requests = 0;
 
 function toBase64(bytes) {

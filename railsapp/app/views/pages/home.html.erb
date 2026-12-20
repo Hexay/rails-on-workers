@@ -1,0 +1,9 @@
+<% content_for :title, "Rails on Workers" %>
+<h1>Rails on a Cloudflare Worker</h1>
+<p>Rendered by <%= controller_name %>#<%= action_name %> through ERB, <%= pluralize(@facts.size, "fact") %> below.</p>
+<table>
+  <% @facts.each do |name, value| %>
+    <tr><th><%= name %></th><td><%= value %></td></tr>
+  <% end %>
+</table>
+<p><%= link_to "Echo as JSON", echo_path(hello: "world") %> · <%= link_to "Health check", rails_health_check_path %></p>

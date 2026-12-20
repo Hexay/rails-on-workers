@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --port 8787",
-    "sizes": "node tools/sizes.mjs"
+    "snapshot": "node --no-warnings tools/snapshot/build.mjs build/image/ruby-bare.wasm build/fs railsapp src/boot.rb build/image/snapshot.wasm",
+    "verify": "node --no-warnings tools/snapshot/verify.mjs build/image/snapshot.wasm",
+    "deploy": "npm run snapshot && wrangler deploy"
   },
   "dependencies": {
     "@ruby/3.4-wasm-wasi": "2.10.1",

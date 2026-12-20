@@ -4,7 +4,7 @@ import { RubyVM } from "@ruby/wasm-wasi/dist/vm";
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
 // ran at build time and their effects are baked into the module's memory and globals.
 // Synchronous so it can run in a Worker's global scope. Returns {vm, instance, call}.
-export function restoreRuby(module, { print = console.log } = {}) {
+export function restoreRuby(module, { print = console.log, files = new Map() } = {}) {
   const decoder = new TextDecoder();
   const stdio = (fd) => {
     const file = new OpenFile(new File([]));
@@ -12,7 +12,7 @@ export function restoreRuby(module, { print = console.log } = {}) {
     return file;
   };
   // fd numbering must match the build-time host: 0-2 stdio, 3 the "/" preopen
-  const wasi = new WASI([], [], [new OpenFile(new File([])), stdio(1), stdio(2), new PreopenDirectory("/", new Map())], { debug: false });
+  const wasi = new WASI([], [], [new OpenFile(new File([])), stdio(1), stdio(2), new PreopenDirectory("/", files)], { debug: false });
   const vm = new RubyVM();
   const imports = { wasi_snapshot_preview1: wasi.wasiImport };
   vm.addToImports(imports);
