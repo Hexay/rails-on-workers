@@ -28,16 +28,18 @@ export function restoreRuby(module, { print = console.log, files = new Map() } =
   vm.guest._registry0 = new FinalizationRegistry(instance.exports["canonical_abi_drop_rb-abi-value"]);
 
   let bridge;
-  const message = (method, ...args) => JSON.parse(bridge.call(method, ...args).toString());
-  // a JSON string is a valid Ruby double-quoted literal once "#" can't start an interpolation
-  const rubyJson = (value) => vm.eval(JSON.stringify(JSON.stringify(value)).replaceAll("#", "\\u0023"));
+  const message = (method) => JSON.parse(bridge.call(method).toString());
   const configure = ({ secretKeyBase }) => {
     bridge ??= vm.eval("WorkerBridge");
-    bridge.call("configure", rubyJson({ secret_key_base: secretKeyBase }));
+    host.setRequest({ secret_key_base: secretKeyBase });
+    bridge.call("configure");
   };
-  const call = (request) => {
+  // request: {method, url, headers, body: Uint8Array}; returns {status, headers: [[name, value]], body: Uint8Array}
+  const call = ({ body, ...request }) => {
     bridge ??= vm.eval("WorkerBridge");
-    return drive(host.db, message("start_request", rubyJson(request)), () => message("resume")).response;
+    host.setRequest(request, body);
+    const { response } = drive(host.db, message("start_request"), () => message("resume"));
+    return { ...response, body: host.responseBody() };
   };
   return { vm, instance, host, configure, call };
 }

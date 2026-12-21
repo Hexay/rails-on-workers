@@ -20,12 +20,6 @@ function configureOnce(env) {
   configured = true;
 }
 
-function toBase64(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
 // Rails runs inside a Durable Object because its SQLite API is the only synchronous database on Workers.
 export class RailsApp extends DurableObject {
   constructor(ctx, env) {
@@ -35,7 +29,7 @@ export class RailsApp extends DurableObject {
   }
 
   async fetch(request) {
-    const body = toBase64(new Uint8Array(await request.arrayBuffer()));
+    const body = new Uint8Array(await request.arrayBuffer());
     let res;
     try {
       configureOnce(this.env);
@@ -49,8 +43,7 @@ export class RailsApp extends DurableObject {
     for (const [k, v] of res.headers) for (const one of [].concat(v)) headers.append(k, one);
     headers.set("x-isolate-request", String(++requests));
     headers.set("x-wasm-mib", (ruby.instance.exports.memory.buffer.byteLength / 2 ** 20).toFixed(1));
-    const bytes = Uint8Array.from(atob(res.body), (c) => c.charCodeAt(0));
-    return new Response(bytes.length ? bytes : null, { status: res.status, headers });
+    return new Response(res.body.length ? res.body : null, { status: res.status, headers });
   }
 }
 

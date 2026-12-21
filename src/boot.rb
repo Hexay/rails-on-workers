@@ -8,36 +8,48 @@ require "base64"
 # Entry points the JS host drives (src/host.mjs `drive`): start a unit of work in a fiber, then resume it
 # until it reports {"type":"done"}. Each call returns one JSON message.
 module WorkerBridge
-  def self.start_request(request_json)
+  def self.start_request
     raise "WorkerBridge.configure has not run in this isolate" unless @configured
-    start { { response: serve(JSON.parse(request_json)) } }
+    start { { response: serve(JSON.parse(File.binread("/__host/request"))) } }
   end
 
-  def self.start
-    @fiber = Fiber.new { JSON.generate({ type: "done" }.merge(yield || {})) }
-    @fiber.resume
+  # One fiber is reused for all work: each new one costs a 24 KiB buffer until the next GC.
+  # A unit of work that never finished leaves its fiber suspended mid-call, so that fiber is abandoned.
+  def self.start(&work)
+    @fiber = Fiber.new { |job| run_jobs(job) } if @busy || !@fiber&.alive?
+    @busy = true
+    @fiber.resume(work)
+  end
+
+  def self.run_jobs(job)
+    loop do
+      message = JSON.generate({ type: "done" }.merge(job.call || {}))
+      @busy = false
+      job = Fiber.yield(message)
+    end
   end
 
   def self.resume = @fiber.resume
 
-  # req: {method, url, headers: {..}, body: base64}; returns {status, headers, body: base64}
+  # req: {method, url, headers: {..}}; returns {status, headers}. Bodies travel as raw bytes in host files.
   def self.serve(req)
-    opts = { method: req["method"], input: Base64.decode64(req["body"]) }
+    opts = { method: req["method"], input: File.binread("/__host/request_body") }
     req["headers"].each do |k, v|
       key = k.upcase.tr("-", "_")
       key = "HTTP_#{key}" unless %w[CONTENT_TYPE CONTENT_LENGTH].include?(key)
       opts[key] = v
     end
     status, headers, body = Rails.application.call(Rack::MockRequest.env_for(req["url"], opts))
-    out = +""
-    body.each { |chunk| out << chunk }
+    out = String.new(encoding: Encoding::BINARY)
+    body.each { |chunk| out << chunk.b }
     body.close if body.respond_to?(:close)
-    { status: status, headers: headers.to_a, body: Base64.strict_encode64(out) }
+    File.binwrite("/__host/response_body", out)
+    { status: status, headers: headers.to_a }
   end
 
   # Replace the state every isolate would otherwise share: random generators and the application secret.
-  def self.configure(settings_json)
-    secret = JSON.parse(settings_json).fetch("secret_key_base")
+  def self.configure
+    secret = JSON.parse(File.binread("/__host/request")).fetch("secret_key_base")
     raise ArgumentError, "secret_key_base must be at least 64 characters" if secret.length < 64
     Random.srand
     OpenSSL::Random.seed(Random.urandom(64))
@@ -68,7 +80,7 @@ module SnapshotWarmup
       Rails.application.eager_load!
       resolve_autoloads
       exercise_models
-      PATHS.each { |path| WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {}, "body" => "") }
+      PATHS.each { |path| WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {}) }
       nil
     end
   end

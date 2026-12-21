@@ -46,7 +46,7 @@ Object.keys(DERIVED).forEach((name, i) => {
 
 let refused = false;
 try {
-  bare.call({ method: "GET", url: "http://localhost/up", headers: {}, body: "" });
+  bare.call({ method: "GET", url: "http://localhost/up", headers: {} });
 } catch {
   refused = true;
 }
