@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import { pbkdf2Sync } from "node:crypto";
 import { Directory, File } from "@bjorn3/browser_wasi_shim";
 
 const encoder = new TextEncoder();
@@ -43,10 +45,15 @@ export function createHost() {
       return JSON.stringify({ error: String(e.message ?? e) });
     }
   };
+  // the Ruby side is ruby/host_kdf.rb
+  const pbkdf2 = (payload) => {
+    const { pass, salt, iterations, length, hash } = JSON.parse(payload);
+    return pbkdf2Sync(Buffer.from(pass, "base64"), Buffer.from(salt, "base64"), iterations, length, hash.toLowerCase()).toString("hex");
+  };
   const input = new File([]);
   const [request, requestBody, responseBody, message] = [new File([]), new File([]), new File([]), new File([])];
   host.directory = new Directory(new Map([
-    ["in", input], ["sql", new HostCall(input, sql)],
+    ["in", input], ["sql", new HostCall(input, sql)], ["pbkdf2", new HostCall(input, pbkdf2)],
     ["request", request], ["request_body", requestBody], ["response_body", responseBody], ["message", message],
   ]));
   // gotcha: never pass per-request data as vm.eval source; ruby.wasm does not free it

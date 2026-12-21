@@ -1,11 +1,10 @@
 // Report what a snapshot's linear memory is spent on.
 // usage: node tools/snapshot/heapstat.mjs snapshot.wasm
-import { readFileSync } from "node:fs";
-import { restoreRuby } from "../../src/restore.mjs";
 import { heapChunks } from "./dlmalloc.mjs";
+import { loadSnapshot } from "./load.mjs";
 
 const STACK_END = 2 ** 22; // WASM_STACK_SIZE in tools/image/build-in-container.sh
-const { vm, instance } = restoreRuby(new WebAssembly.Module(readFileSync(process.argv[2])));
+const { vm, instance } = loadSnapshot(process.argv[2]).restore();
 const memory = new Uint8Array(instance.exports.memory.buffer.slice(0));
 const words = new Uint32Array(memory.buffer);
 const mib = (n) => (n / 2 ** 20).toFixed(2).padStart(7);

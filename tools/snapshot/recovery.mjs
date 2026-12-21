@@ -1,19 +1,11 @@
 // Check that a crashed VM is replaced, and that an ordinary Ruby exception does not cause a restart.
 // usage: node tools/snapshot/recovery.mjs snapshot.wasm
-import { readFileSync } from "node:fs";
-import { prepareDatabase } from "../../src/durable_db.mjs";
-import { treeFromBlob } from "../../src/lazyfs.mjs";
-import { restoreRuby } from "../../src/restore.mjs";
 import { RailsRuntime } from "../../src/runtime.mjs";
-import { nodeDb } from "./nodesql.mjs";
+import { loadSnapshot } from "./load.mjs";
 
-const src = process.argv[2];
-const sibling = (ext) => readFileSync(src.replace(/\.wasm$/, `.${ext}`));
-const module = new WebAssembly.Module(readFileSync(src));
-const files = () => treeFromBlob(JSON.parse(sibling("lazyfs.json")), sibling("lazyfs.bin"));
-const runtime = new RailsRuntime(() => restoreRuby(module, { files: files(), print: () => {} }));
-const db = nodeDb();
-prepareDatabase(db, JSON.parse(sibling("schema.json")));
+const { restore, freshDb } = loadSnapshot(process.argv[2]);
+const runtime = new RailsRuntime(restore);
+const db = freshDb();
 
 const run = (work) => {
   try { return work && runtime.run(db, "recovery".repeat(8), work); } catch (e) { return e; }

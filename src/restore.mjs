@@ -1,12 +1,13 @@
 import { File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
-import { RubyVM } from "@ruby/wasm-wasi/dist/vm";
+import { RbAbiValue } from "@ruby/wasm-wasi/dist/bindgen/legacy/rb-abi-guest";
+import { RbValue, RubyVM } from "@ruby/wasm-wasi/dist/vm";
 import { createHost, drive } from "./host.mjs";
 
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
 // ran at build time and their effects are baked into the module's memory and globals.
 // Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, configure, migrate, call};
 // `configure` must run once, outside global scope, before `call`.
-export function restoreRuby(module, { print = console.log, files = new Map() } = {}) {
+export function restoreRuby(module, { bridgeHandle, files, print = console.log }) {
   const decoder = new TextDecoder();
   const stdio = () => {
     const file = new OpenFile(new File([]));
@@ -27,23 +28,21 @@ export function restoreRuby(module, { print = console.log, files = new Map() } =
   vm.guest._exports = instance.exports;
   vm.guest._registry0 = new FinalizationRegistry(instance.exports["canonical_abi_drop_rb-abi-value"]);
 
-  let bridge;
+  // the handle was made at build time; looking WorkerBridge up with vm.eval would first compile the whole Ruby parser
+  const bridge = new RbValue(new RbAbiValue(bridgeHandle, vm.guest), vm, vm.privateObject());
   const message = (method) => { bridge.call(method); return host.message(); };
   const configure = ({ secretKeyBase }) => {
-    bridge ??= vm.eval("WorkerBridge");
     host.setRequest({ secret_key_base: secretKeyBase });
     bridge.call("configure");
   };
   // request: {method, url, headers, body: Uint8Array}; returns {status, headers: [[name, value]], body: Uint8Array}
   const call = ({ body, ...request }) => {
-    bridge ??= vm.eval("WorkerBridge");
     host.setRequest(request, body);
     const { response } = drive(host.db, message("start_request"), () => message("resume"));
     return { ...response, body: host.responseBody() };
   };
   // run the app's pending migrations against host.db
   const migrate = () => {
-    bridge ??= vm.eval("WorkerBridge");
     drive(host.db, message("start_migrate"), () => message("resume"));
   };
   return { vm, instance, host, configure, migrate, call };

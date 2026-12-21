@@ -1,6 +1,6 @@
 // Boot Rails once in Node, then bake the VM's memory and globals into a new module.
 // usage: node tools/snapshot/build.mjs bare-ruby.wasm fs-root rails-app-dir boot.rb out.wasm
-// Also writes out.lazyfs.{bin,json} (files the Worker may still read), out.schema.json,
+// Also writes out.lazyfs.{bin,json} (files the Worker may still read), out.meta.json (schema, bridge handle),
 // and the static files for the router Worker in ../public.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -38,6 +38,7 @@ t = performance.now();
 vm.eval(readFileSync(bootFile, "utf8"));
 const message = (rb) => { vm.eval(rb); return host.message(); };
 drive(host.db, message("SnapshotWarmup.start"), () => message("WorkerBridge.resume"));
+const bridge = vm.eval("WorkerBridge"); // its handle outlives the build, see src/restore.mjs
 vm.eval("GC.start");
 console.log(`ruby init ${initMs.toFixed(0)} ms, boot ${(performance.now() - t).toFixed(0)} ms`);
 
@@ -49,7 +50,7 @@ writeFileSync(sibling("lazyfs.json"), JSON.stringify(lazy.index));
 const published = writePublicDir(tree.get("rails").contents.get("public"), resolve(out, "../../public"));
 console.log(`public: ${published.length} files, ${published.filter((p) => p.startsWith("assets/")).length} compiled assets`);
 const schema = host.db.dumpSchema();
-writeFileSync(sibling("schema.json"), JSON.stringify(schema));
+writeFileSync(sibling("meta.json"), JSON.stringify({ bridgeHandle: bridge.inner._wasm_val, schema }));
 console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.bytes)} MiB packed to ${mib(lazy.blob.length)}; schema: ${schema.statements.length} statements`);
 
 const globals = new Map();

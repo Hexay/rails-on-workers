@@ -1,13 +1,8 @@
 // Check that code left out of the snapshot still loads from the lazy file pack after a restore.
 // usage: node tools/snapshot/lazycheck.mjs snapshot.wasm
-import { readFileSync } from "node:fs";
-import { treeFromBlob } from "../../src/lazyfs.mjs";
-import { restoreRuby } from "../../src/restore.mjs";
+import { loadSnapshot } from "./load.mjs";
 
-const src = process.argv[2];
-const sibling = (ext) => readFileSync(src.replace(/\.wasm$/, `.${ext}`));
-const files = treeFromBlob(JSON.parse(sibling("lazyfs.json")), sibling("lazyfs.bin"));
-const { vm } = restoreRuby(new WebAssembly.Module(readFileSync(src)), { files });
+const { vm } = loadSnapshot(process.argv[2]).restore();
 
 const CHECKS = [
   ["winter offset", 'Time.utc(2026, 1, 15, 12).in_time_zone("America/New_York").iso8601', "2026-01-15T07:00:00-05:00"],

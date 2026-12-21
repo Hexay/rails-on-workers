@@ -3,7 +3,7 @@ ENV["RAILS_ENV"] ||= "wasm"
 $LOAD_PATH.unshift("/worker_runtime")
 require "/rails/config/environment"
 require "json"
-require "base64"
+require "host_kdf"
 
 # RubyGems' `require` activates default gems from their spec files, which the Worker does not have.
 # Without this table it searches $LOAD_PATH, which already contains every gem.

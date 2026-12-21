@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import snapshot from "../build/image/snapshot.wasm";
 import lazyIndex from "../build/image/snapshot.lazyfs.json";
 import lazyBlob from "../build/image/snapshot.lazyfs.bin";
-import schema from "../build/image/snapshot.schema.json";
+import meta from "../build/image/snapshot.meta.json";
 import { durableDb, prepareDatabase } from "./durable_db.mjs";
 import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
@@ -10,7 +10,8 @@ import { RailsRuntime } from "./runtime.mjs";
 
 // Global scope: instantiating the snapshot restores an already-booted Rails within the startup CPU
 // allowance. No Ruby runs here.
-const runtime = new RailsRuntime(() => restoreRuby(snapshot, { files: treeFromBlob(lazyIndex, lazyBlob) }));
+const runtime = new RailsRuntime(() =>
+  restoreRuby(snapshot, { files: treeFromBlob(lazyIndex, lazyBlob), bridgeHandle: meta.bridgeHandle }));
 let requests = 0;
 
 // Rails runs inside a Durable Object because its SQLite API is the only synchronous database on Workers.
@@ -18,7 +19,7 @@ export class RailsApp extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.db = durableDb(ctx.storage);
-    this.needsMigration = prepareDatabase(this.db, schema);
+    this.needsMigration = prepareDatabase(this.db, meta.schema);
   }
 
   async fetch(request) {

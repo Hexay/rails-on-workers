@@ -1,12 +1,8 @@
 // Check that isolates restored from one snapshot share neither random sequences nor the build-time secret.
 // usage: node tools/snapshot/isolation.mjs snapshot.wasm
-import { readFileSync } from "node:fs";
-import { treeFromBlob } from "../../src/lazyfs.mjs";
-import { restoreRuby } from "../../src/restore.mjs";
+import { loadSnapshot } from "./load.mjs";
 
-const src = process.argv[2];
-const sibling = (ext) => readFileSync(src.replace(/\.wasm$/, `.${ext}`));
-const module = new WebAssembly.Module(readFileSync(src));
+const snapshot = loadSnapshot(process.argv[2]);
 const RANDOM = {
   "OpenSSL::Random": 'OpenSSL::Random.random_bytes(16).unpack1("H*")',
   "Cipher#random_iv": 'OpenSSL::Cipher.new("aes-256-gcm").encrypt.random_iv.unpack1("H*")',
@@ -23,7 +19,7 @@ const DERIVED = {
 };
 
 const restore = (secretKeyBase) => {
-  const ruby = restoreRuby(module, { files: treeFromBlob(JSON.parse(sibling("lazyfs.json")), sibling("lazyfs.bin")) });
+  const ruby = snapshot.restore();
   if (secretKeyBase) ruby.configure({ secretKeyBase });
   return ruby;
 };
@@ -43,6 +39,13 @@ Object.keys(DERIVED).forEach((name, i) => {
   check(`${name} agrees for the same secret`, keysA[i] === keysA2[i]);
   check(`${name} changes with the secret`, new Set([keysA[i], keysB[i], keysBare[i]]).size === 3);
 });
+
+for (const hash of ["SHA1", "SHA256"]) {
+  const args = `"p\\xFFw".b, salt: "s\\x00t".b, iterations: 1000, length: 64, hash: OpenSSL::Digest.new("${hash}")`;
+  const [host, openssl] = [`OpenSSL::KDF.pbkdf2_hmac(${args})`, `OpenSSL::KDF.method(:pbkdf2_hmac).super_method.call(${args})`]
+    .map((rb) => a.vm.eval(`${rb}.unpack1("H*")`).toString());
+  check(`host ${hash} key derivation matches OpenSSL`, host === openssl && host.length === 128);
+}
 
 let refused = false;
 try {
