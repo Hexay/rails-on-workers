@@ -21,7 +21,8 @@ Rails.application.configure do
   config.cache_store = :memory_store
 
   if config.respond_to?(:active_job)
-    config.active_job.queue_adapter = :inline
+    require "durable_alarm_adapter"
+    config.active_job.queue_adapter = :durable_alarm
   end
 
   if config.respond_to?(:action_mailer)

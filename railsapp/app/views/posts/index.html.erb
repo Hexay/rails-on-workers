@@ -1,22 +1,30 @@
 <% content_for :title, "Posts" %>
 <h1>Posts</h1>
-<p><%= notice %></p>
 
-<%= form_with model: @post do |form| %>
-  <% @post.errors.full_messages.each do |message| %>
-    <p class="error"><%= message %></p>
+<% if authenticated? %>
+  <%= form_with model: @post do |form| %>
+    <% @post.errors.full_messages.each do |message| %>
+      <p class="error"><%= message %></p>
+    <% end %>
+    <p><%= form.label :title %> <%= form.text_field :title %></p>
+    <p><%= form.label :body, "Body (Markdown)" %> <%= form.textarea :body, rows: 4 %></p>
+    <%= form.submit %>
   <% end %>
-  <p><%= form.label :title %> <%= form.text_field :title %></p>
-  <p><%= form.label :body %> <%= form.textarea :body %></p>
-  <%= form.submit %>
+<% else %>
+  <p><%= link_to "Sign in", new_session_path %> or <%= link_to "create an account", new_registration_path %> to post.</p>
 <% end %>
 
-<p><%= pluralize(@posts.size, "post") %> stored in Durable Object SQLite.</p>
+<p><%= pluralize(@pagy.count, "post") %> stored in Durable Object SQLite.</p>
 <ul>
   <% @posts.each do |post| %>
-    <li>
-      <%= link_to post.title, post %> (<%= time_ago_in_words(post.created_at) %> ago)
-      <%= button_to "Delete", post, method: :delete %>
+    <li id="<%= dom_id(post) %>">
+      <%= link_to post.title, post %>
+      by <%= post.user&.display_name || "anonymous" %>, <%= time_ago_in_words(post.created_at) %> ago,
+      <%= pluralize(post.comments_count, "comment") %>
+      <% if post.user && post.user == Current.user %>
+        <%= button_to "Delete", post, method: :delete %>
+      <% end %>
     </li>
   <% end %>
 </ul>
+<%== pagy_nav(@pagy) if @pagy.pages > 1 %>

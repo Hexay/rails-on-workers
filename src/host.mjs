@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { pbkdf2Sync } from "node:crypto";
 import { Directory, File } from "@bjorn3/browser_wasi_shim";
+import { enqueueJob } from "./jobs.mjs";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -50,10 +51,16 @@ export function createHost() {
     const { pass, salt, iterations, length, hash } = JSON.parse(payload);
     return pbkdf2Sync(Buffer.from(pass, "base64"), Buffer.from(salt, "base64"), iterations, length, hash.toLowerCase()).toString("hex");
   };
+  // the Ruby side is ruby/durable_alarm_adapter.rb
+  const enqueue = (payload) => {
+    const { run_at, job } = JSON.parse(payload);
+    return String(enqueueJob(host.db, run_at, job));
+  };
   const input = new File([]);
   const [request, requestBody, responseBody, message] = [new File([]), new File([]), new File([]), new File([])];
   host.directory = new Directory(new Map([
     ["in", input], ["sql", new HostCall(input, sql)], ["pbkdf2", new HostCall(input, pbkdf2)],
+    ["enqueue", new HostCall(input, enqueue)],
     ["request", request], ["request_body", requestBody], ["response_body", responseBody], ["message", message],
   ]));
   // gotcha: never pass per-request data as vm.eval source; ruby.wasm does not free it

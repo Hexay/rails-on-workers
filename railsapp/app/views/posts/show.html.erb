@@ -1,4 +1,20 @@
 <% content_for :title, @post.title %>
 <h1><%= @post.title %></h1>
-<%= simple_format @post.body %>
-<p>Created <%= @post.created_at.to_fs(:long) %> · <%= link_to "All posts", posts_path %></p>
+<div class="body"><%= markdown @post.body %></div>
+<p>
+  By <%= @post.user&.display_name || "anonymous" %> on <%= @post.created_at.to_fs(:long) %>
+  <% if @post.word_count %>· <%= pluralize(@post.word_count, "word") %><% end %>
+  · <%= link_to "All posts", posts_path %>
+</p>
+
+<h2><%= pluralize(@post.comments_count, "comment") %></h2>
+<% @post.comments.each do |comment| %>
+  <article id="<%= dom_id(comment) %>"><strong><%= comment.user.display_name %></strong> <%= markdown comment.body %></article>
+<% end %>
+
+<% if authenticated? %>
+  <%= form_with model: [@post, Comment.new] do |form| %>
+    <p><%= form.label :body, "Add a comment" %> <%= form.textarea :body, rows: 3 %></p>
+    <%= form.submit "Comment" %>
+  <% end %>
+<% end %>

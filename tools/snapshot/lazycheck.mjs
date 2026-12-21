@@ -5,6 +5,7 @@ import { loadSnapshot } from "./load.mjs";
 const { vm } = loadSnapshot(process.argv[2]).restore();
 
 const CHECKS = [
+  ["IPAddr ranges", '[IPAddr.new("10.0.0.0/8") === "10.1.2.3", IPAddr.new("fc00::/7") === "2001:db8::1"].join(",")', "true,false"],
   ["winter offset", 'Time.utc(2026, 1, 15, 12).in_time_zone("America/New_York").iso8601', "2026-01-15T07:00:00-05:00"],
   ["summer offset", 'Time.utc(2026, 7, 15, 12).in_time_zone("America/New_York").iso8601', "2026-07-15T08:00:00-04:00"],
   ["Rails zone name", 'Time.utc(2026, 7, 15, 12).in_time_zone("Tokyo").iso8601', "2026-07-15T21:00:00+09:00"],

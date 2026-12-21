@@ -1,6 +1,7 @@
 // Load a built snapshot in Node the way src/worker.mjs does.
 import { readFileSync } from "node:fs";
 import { prepareDatabase } from "../../src/durable_db.mjs";
+import { prepareQueue } from "../../src/jobs.mjs";
 import { treeFromBlob } from "../../src/lazyfs.mjs";
 import { restoreRuby } from "../../src/restore.mjs";
 import { nodeDb } from "./nodesql.mjs";
@@ -16,6 +17,7 @@ export function loadSnapshot(src, { print = () => {} } = {}) {
     freshDb: () => {
       const db = nodeDb();
       prepareDatabase(db, meta.schema);
+      prepareQueue(db);
       return db;
     },
   };

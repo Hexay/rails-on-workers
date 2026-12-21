@@ -5,7 +5,7 @@ import { createHost, drive } from "./host.mjs";
 
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
 // ran at build time and their effects are baked into the module's memory and globals.
-// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, configure, migrate, call};
+// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, configure, migrate, call, perform};
 // `configure` must run once, outside global scope, before `call`.
 export function restoreRuby(module, { bridgeHandle, files, print = console.log }) {
   const decoder = new TextDecoder();
@@ -45,5 +45,10 @@ export function restoreRuby(module, { bridgeHandle, files, print = console.log }
   const migrate = () => {
     drive(host.db, message("start_migrate"), () => message("resume"));
   };
-  return { vm, instance, host, configure, migrate, call };
+  // run one serialized Active Job; throws if it fails
+  const perform = (job) => {
+    host.setRequest(job);
+    drive(host.db, message("start_job"), () => message("resume"));
+  };
+  return { vm, instance, host, configure, migrate, call, perform };
 }

@@ -16,6 +16,8 @@ const DERIVED = {
   "message verifier": 'Rails.application.message_verifier("x").generate("v")',
   "signed id verifier": 'ActiveRecord.message_verifiers["active_record/signed_id"].generate("v")',
   "token verifier": 'ActiveRecord::Base.generated_token_verifier.generate("v")',
+  "signed global id verifier": 'SignedGlobalID.verifier.generate("v")',
+  "turbo stream verifier": 'Turbo.signed_stream_verifier.generate("v")',
 };
 
 const restore = (secretKeyBase) => {

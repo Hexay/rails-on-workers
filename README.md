@@ -37,7 +37,7 @@ Local runs read it from `.dev.vars`, which `tools/smoke.sh` creates.
 | `node tools/snapshot/soak.mjs build/image/snapshot.wasm 3000 /posts` | Latency, memory growth and leaked bytes per request |
 | `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
 | `tools/smoke.sh [cmd {}]` | Run in local workerd; `{}` is the base URL |
-| `tools/crud-check.sh URL` | Session + CSRF + database round trip |
+| `node tools/app-check.mjs URL` | Sign up, post, comment, background job; deletes the account it made |
 | `npm run deploy` | Snapshot, check, then deploy both Workers |
 | `tools/tail-one.sh URL` | CPU time and outcome of one live request |
 

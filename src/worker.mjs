@@ -4,6 +4,7 @@ import lazyIndex from "../build/image/snapshot.lazyfs.json";
 import lazyBlob from "../build/image/snapshot.lazyfs.bin";
 import meta from "../build/image/snapshot.meta.json";
 import { durableDb, prepareDatabase } from "./durable_db.mjs";
+import { nextRunAt, prepareQueue, runDueJobs } from "./jobs.mjs";
 import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
 import { RailsRuntime } from "./runtime.mjs";
@@ -20,22 +21,45 @@ export class RailsApp extends DurableObject {
     super(ctx, env);
     this.db = durableDb(ctx.storage);
     this.needsMigration = prepareDatabase(this.db, meta.schema);
+    prepareQueue(this.db);
+  }
+
+  // Run `work(ruby)` on an up-to-date database.
+  run(work) {
+    return runtime.run(this.db, this.env.SECRET_KEY_BASE, (ruby) => {
+      if (this.needsMigration) {
+        ruby.migrate();
+        this.needsMigration = false;
+      }
+      return work(ruby);
+    });
+  }
+
+  async scheduleJobs() {
+    const next = nextRunAt(this.db);
+    if (next === null) return;
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || next < current) await this.ctx.storage.setAlarm(next);
+  }
+
+  async alarm() {
+    const result = runDueJobs(this.db, (job) => this.run((ruby) => ruby.perform(job)));
+    console.log("jobs", JSON.stringify(result));
+    await this.scheduleJobs();
   }
 
   async fetch(request) {
     const body = new Uint8Array(await request.arrayBuffer());
     let res;
     try {
-      res = runtime.run(this.db, this.env.SECRET_KEY_BASE, (ruby) => {
-        if (this.needsMigration) {
-          ruby.migrate();
-          this.needsMigration = false;
-        }
-        return ruby.call({ method: request.method, url: request.url, headers: Object.fromEntries(request.headers), body });
-      });
+      res = this.run((ruby) =>
+        ruby.call({ method: request.method, url: request.url, headers: Object.fromEntries(request.headers), body }));
     } catch (e) {
       console.error(String(e));
       return new Response("Internal Server Error", { status: 500 });
+    } finally {
+      // always, since a failed request may have committed a job, and an earlier one may have died before this line
+      await this.scheduleJobs();
     }
     const headers = new Headers();
     for (const [k, v] of res.headers) for (const one of [].concat(v)) headers.append(k, one);

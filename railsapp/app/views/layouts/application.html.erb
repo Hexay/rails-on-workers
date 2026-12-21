@@ -19,10 +19,22 @@
     <link rel="apple-touch-icon" href="/icon.png">
 
     <%# Includes all stylesheet files in app/assets/stylesheets %>
-    <%= stylesheet_link_tag :app %>
+    <%= stylesheet_link_tag :app, "data-turbo-track": "reload" %>
+    <%= javascript_importmap_tags %>
   </head>
 
   <body>
+    <nav>
+      <%= link_to "Home", root_path %> <%= link_to "Posts", posts_path %>
+      <% if authenticated? %>
+        <%= Current.user.display_name %> <%= button_to "Sign out", session_path, method: :delete %>
+        <%= button_to "Delete account", registration_path, method: :delete, form: { data: { turbo_confirm: "Delete your account?" } } %>
+      <% else %>
+        <%= link_to "Sign in", new_session_path %>
+      <% end %>
+    </nav>
+    <% if notice %><p class="notice"><%= notice %></p><% end %>
+    <% if alert %><p class="error"><%= alert %></p><% end %>
     <%= yield %>
   </body>
 </html>

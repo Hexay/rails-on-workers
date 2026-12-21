@@ -19,6 +19,12 @@ end
 
 gem "wasmify-rails", "~> 0.5.0", group: [:default, :wasm]
 
+gem "bcrypt", "~> 3.1.7", group: [:default, :wasm]
+gem "redcarpet", group: [:default, :wasm]
+gem "pagy", "~> 9.0", group: [:default, :wasm]
+gem "importmap-rails", group: [:default, :wasm]
+gem "turbo-rails", group: [:default, :wasm]
+
 group :wasm do
   gem "tzinfo-data"
 end

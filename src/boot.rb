@@ -19,6 +19,13 @@ module WorkerBridge
 
   def self.start_migrate = start { migrate }
 
+  def self.start_job
+    start do
+      ActiveJob::Base.execute(JSON.parse(File.binread("/__host/request")))
+      nil
+    end
+  end
+
   # The default migrations path is relative to the working directory, which is "/" here.
   def self.migrate
     ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate").to_s).migrate
@@ -57,6 +64,8 @@ module WorkerBridge
       key = "HTTP_#{key}" unless %w[CONTENT_TYPE CONTENT_LENGTH].include?(key)
       opts[key] = v
     end
+    # Cloudflare always sets this header itself, so a client cannot forge it
+    opts["REMOTE_ADDR"] = req["headers"]["cf-connecting-ip"] || "127.0.0.1"
     status, headers, body = Rails.application.call(Rack::MockRequest.env_for(req["url"], opts))
     out = String.new(encoding: Encoding::BINARY)
     body.each { |chunk| out << chunk.b }
@@ -83,13 +92,22 @@ module WorkerBridge
     app.instance_variable_get(:@key_generators).clear
     app.message_verifiers.instance_variable_get(:@codecs).clear
     ActiveRecord::Base.generated_token_verifier = app.message_verifier("active_record/token_for")
+    install_gem_secrets(app)
+  end
+
+  def self.install_gem_secrets(app)
+    global_ids = GlobalID::Verifier.new(app.key_generator.generate_key("signed_global_ids"))
+    SignedGlobalID.verifier = app.config.global_id.verifier = global_ids
+    return unless defined?(Turbo)
+    Turbo.instance_variable_set(:@signed_stream_verifier, nil)
+    Turbo.signed_stream_verifier_key = app.key_generator.generate_key("turbo/signed_stream_verifier_key")
   end
 end
 
 # The Worker has almost no gem files on disk, so code paths are exercised now and frozen into the snapshot.
 module SnapshotWarmup
   FRAMEWORKS = /\A(Rack|Rails|Action[A-Z]\w+|Active[A-Z]\w+|AbstractController|Arel|Mime|I18n|TZInfo|Propshaft)(::|\z)/
-  PATHS = %w[/up /__warmup_missing / /echo?a=1 /posts /posts/0].freeze
+  PATHS = %w[/up /__warmup_missing / /echo?a=1 /posts /posts/0 /session/new /registration/new].freeze
 
   def self.start
     WorkerBridge.start do

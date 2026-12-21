@@ -20,7 +20,9 @@ cd /work
 gem list -i rails -v "$RAILS_VERSION" >/dev/null || gem install rails -v "$RAILS_VERSION" --no-document
 [ -d app ] || rails "_${RAILS_VERSION}_" new app --minimal --skip-git
 cd app
-grep -q wasmify-rails Gemfile || bundle add wasmify-rails
+# railsapp/Gemfile in the repo decides which gems are in the image
+cmp -s /work/Gemfile.app Gemfile || cp /work/Gemfile.app Gemfile
+bundle install
 [ -f config/wasmify.yml ] || bin/rails wasmify:install
 # bigdecimal is not in the 3.4 stdlib so it must be built; erb's C ext fails to cross-build and has a Ruby fallback
 sed -i '/^  - bigdecimal/d' config/wasmify.yml
