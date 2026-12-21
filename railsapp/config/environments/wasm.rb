@@ -32,8 +32,8 @@ Rails.application.configure do
     config.active_storage.variant_processor = :null
   end
 
-  # Do not use the same secret key base in a local app (for security reasons)
-  config.secret_key_base = "wasm-secret"
+  # Build-time placeholder; the Worker's SECRET_KEY_BASE replaces it before the first request.
+  config.secret_key_base = "snapshot-placeholder"
   # Use a different session cookie name to avoid conflicts
   config.session_store :cookie_store, key: "_local_session"
 end

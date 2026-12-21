@@ -9,6 +9,7 @@ BASE="http://127.0.0.1:$PORT"
 mkdir -p "$(dirname "$LOG")"
 
 cd "$ROOT"
+[ -f .dev.vars ] || (umask 077; echo "SECRET_KEY_BASE=$(openssl rand -hex 64)" > .dev.vars)
 WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev -c router/wrangler.jsonc -c wrangler.jsonc --local --port "$PORT" > "$LOG" 2>&1 < /dev/null &
 PID=$!
 trap 'kill -TERM -- -$PID 2>/dev/null' EXIT

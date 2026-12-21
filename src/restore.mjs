@@ -4,7 +4,8 @@ import { createHost, drive } from "./host.mjs";
 
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
 // ran at build time and their effects are baked into the module's memory and globals.
-// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, call}.
+// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, configure, call};
+// `configure` must run once, outside global scope, before `call`.
 export function restoreRuby(module, { print = console.log, files = new Map() } = {}) {
   const decoder = new TextDecoder();
   const stdio = () => {
@@ -28,11 +29,15 @@ export function restoreRuby(module, { print = console.log, files = new Map() } =
 
   let bridge;
   const message = (method, ...args) => JSON.parse(bridge.call(method, ...args).toString());
+  // a JSON string is a valid Ruby double-quoted literal once "#" can't start an interpolation
+  const rubyJson = (value) => vm.eval(JSON.stringify(JSON.stringify(value)).replaceAll("#", "\\u0023"));
+  const configure = ({ secretKeyBase }) => {
+    bridge ??= vm.eval("WorkerBridge");
+    bridge.call("configure", rubyJson({ secret_key_base: secretKeyBase }));
+  };
   const call = (request) => {
     bridge ??= vm.eval("WorkerBridge");
-    // a JSON string is a valid Ruby double-quoted literal once "#" can't start an interpolation
-    const literal = JSON.stringify(JSON.stringify(request)).replaceAll("#", "\\u0023");
-    return drive(host.db, message("start_request", vm.eval(literal)), () => message("resume")).response;
+    return drive(host.db, message("start_request", rubyJson(request)), () => message("resume")).response;
   };
-  return { vm, instance, host, call };
+  return { vm, instance, host, configure, call };
 }

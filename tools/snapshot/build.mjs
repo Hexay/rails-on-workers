@@ -35,7 +35,7 @@ t = performance.now();
 vm.eval(readFileSync(bootFile, "utf8"));
 const message = (rb) => JSON.parse(vm.eval(rb).toString());
 drive(host.db, message("SnapshotWarmup.start"), () => message("WorkerBridge.resume"));
-vm.eval("WorkerBridge.snapshot_ready!; GC.start");
+vm.eval("GC.start");
 console.log(`ruby init ${initMs.toFixed(0)} ms, boot ${(performance.now() - t).toFixed(0)} ms`);
 
 const loadedJson = vm.eval(`require "json"; $LOADED_FEATURES.to_json`).toString();

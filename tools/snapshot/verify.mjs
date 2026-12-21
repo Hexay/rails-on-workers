@@ -10,8 +10,11 @@ const [src, ...specs] = process.argv.slice(2);
 const sibling = (ext) => readFileSync(src.replace(/\.wasm$/, `.${ext}`));
 const module = new WebAssembly.Module(readFileSync(src));
 let t = performance.now();
-const { instance, host, call } = restoreRuby(module, { files: treeFromBlob(JSON.parse(sibling("lazyfs.json")), sibling("lazyfs.bin")) });
+const { instance, host, configure, call } = restoreRuby(module, { files: treeFromBlob(JSON.parse(sibling("lazyfs.json")), sibling("lazyfs.bin")) });
 console.log(`restore ${(performance.now() - t).toFixed(1)} ms, memory ${(instance.exports.memory.buffer.byteLength / 2 ** 20).toFixed(1)} MiB`);
+t = performance.now();
+configure({ secretKeyBase: "verify".repeat(16) });
+console.log(`configure ${(performance.now() - t).toFixed(1)} ms`);
 host.db = nodeDb();
 applySchema(host.db, JSON.parse(sibling("schema.json")));
 

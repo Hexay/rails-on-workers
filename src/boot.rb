@@ -8,10 +8,12 @@ require "base64"
 # Entry points the JS host drives (src/host.mjs `drive`): start a unit of work in a fiber, then resume it
 # until it reports {"type":"done"}. Each call returns one JSON message.
 module WorkerBridge
-  def self.start_request(request_json) = start { { response: serve(JSON.parse(request_json)) } }
+  def self.start_request(request_json)
+    raise "WorkerBridge.configure has not run in this isolate" unless @configured
+    start { { response: serve(JSON.parse(request_json)) } }
+  end
 
   def self.start
-    reseed unless @reseeded
     @fiber = Fiber.new { JSON.generate({ type: "done" }.merge(yield || {})) }
     @fiber.resume
   end
@@ -33,13 +35,25 @@ module WorkerBridge
     { status: status, headers: headers.to_a, body: Base64.strict_encode64(out) }
   end
 
-  # The PRNG state is frozen into the snapshot, so every isolate would otherwise produce the same sequence.
-  def self.reseed
+  # Replace the state every isolate would otherwise share: random generators and the application secret.
+  def self.configure(settings_json)
+    secret = JSON.parse(settings_json).fetch("secret_key_base")
+    raise ArgumentError, "secret_key_base must be at least 64 characters" if secret.length < 64
     Random.srand
-    @reseeded = true
+    OpenSSL::Random.seed(Random.urandom(64))
+    install_secret(secret)
+    @configured = true
   end
 
-  def self.snapshot_ready! = @reseeded = false
+  # gotcha: Rails memoizes values derived from the secret during boot; each one must be dropped here.
+  def self.install_secret(secret)
+    app = Rails.application
+    app.config.secret_key_base = secret
+    app.instance_variable_set(:@app_env_config, nil)
+    app.instance_variable_get(:@key_generators).clear
+    app.message_verifiers.instance_variable_get(:@codecs).clear
+    ActiveRecord::Base.generated_token_verifier = app.message_verifier("active_record/token_for")
+  end
 end
 
 # The Worker has almost no gem files on disk, so code paths are exercised now and frozen into the snapshot.
