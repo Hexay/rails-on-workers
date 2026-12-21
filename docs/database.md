@@ -40,7 +40,7 @@ would yield to the wrong place. Transaction isolation levels are ignored.
 ## Schema
 
 Migrations run at build time against an in-memory SQLite (`tools/snapshot/nodesql.mjs`). The resulting
-schema and its migration versions are written to `build/image/snapshot.schema.json`. When a Durable Object
+schema and its migration versions are written to `build/image/snapshot.meta.json`. When a Durable Object
 starts (`prepareDatabase` in `src/durable_db.mjs`):
 
 - an empty database gets the final schema directly, without running Ruby;

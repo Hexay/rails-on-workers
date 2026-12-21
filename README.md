@@ -16,7 +16,8 @@ Real Ruby on Rails (CRuby compiled to WebAssembly) running inside a Cloudflare W
    load a few hundred bytes instead of the whole snapshot. It also serves `public/` and the compiled
    assets as Workers static assets (`build/public`, written by the snapshot build), without running Rails.
 
-See `docs/snapshot.md` for memory, secrets and randomness in a restored VM.
+See `docs/snapshot.md` for memory, CPU, secrets and randomness in a restored VM, and `docs/jobs.md` for Active Job.
+The demo app in `railsapp/` has accounts, posts and comments; its `Gemfile` decides which gems are in the image.
 
 ## Setup
 
@@ -32,7 +33,7 @@ Local runs read it from `.dev.vars`, which `tools/smoke.sh` creates.
 |---|---|
 | `tools/image/remote.sh start` then `wait`, `fetch` | Rebuild the Ruby image on buildbox (gems, patches or stack size changed) |
 | `npm run snapshot` | Boot the app in `railsapp/` and write `build/image/snapshot.*` |
-| `npm run check` | All checks below in parallel: isolation, lazy files, crash recovery, assets and CRUD in local workerd |
+| `npm run check` | All checks below in parallel: isolation, lazy files, crash recovery, jobs, and the app in local workerd |
 | `npm run verify -- /path 'POST:/path:form=body'` | Restore the snapshot in Node and serve requests |
 | `node tools/snapshot/soak.mjs build/image/snapshot.wasm 3000 /posts` | Latency, memory growth and leaked bytes per request |
 | `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
@@ -50,6 +51,8 @@ refresh the file tree: `node tools/extract-vfs.mjs build/image/app.wasm build/fs
 - Ruby files the snapshot did not load are read from a compressed pack on first use, which costs CPU in
   that request. A few development gems and standard libraries are left out (`tools/snapshot/lazyfs.mjs`).
 - Ruby's hash seed is frozen into the snapshot, so it is the same in every isolate.
-- An initializer that derives its own key from `secret_key_base` at boot keeps the build-time placeholder.
-- No threads, sockets, Action Cable, Active Storage or background jobs.
+- A gem or initializer that derives its own key from `secret_key_base` at boot keeps the build-time placeholder,
+  which is a security hole. Add it to `install_gem_secrets` in `src/boot.rb` and to `isolation.mjs`.
+- `rate_limit` counts in each isolate's memory, so its counts reset when the isolate is replaced.
+- No threads, sockets, Action Cable, Action Mailer or Active Storage.
 - A request that crashes the VM returns 500 and is not retried; the next one gets a fresh VM.

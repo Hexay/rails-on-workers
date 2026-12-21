@@ -19,6 +19,17 @@ Native Ruby reserves large sparse areas because untouched pages are free there; 
   contents behind and they would ship in the module.
 - Time zone definitions load on first use instead of being parsed into the heap.
 
+## CPU
+
+Measured on the Free plan on 2026-12-21 with a busy loop: a plain Worker was stopped at about 2 s of CPU per
+request, while a Durable Object completed 28 s. Rails runs in the Durable Object, so slow work such as bcrypt fits.
+This is observed enforcement, not a documented promise.
+
+The first request in an isolate costs more, probably because V8 compiles wasm functions on first use. Two things reduce it:
+PBKDF2 key derivation runs in the host (`ruby/host_kdf.rb`), and the handle to `WorkerBridge` is made at
+build time, because looking it up with `vm.eval` would compile the Ruby parser. Measure with
+`tools/snapshot/firstrequest.mjs`.
+
 ## Bundle size
 
 The memory image is most of the bundle. Dropping Bundler or framework test classes after boot was tried
