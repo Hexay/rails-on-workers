@@ -6,7 +6,7 @@ require "json"
 require "base64"
 
 # Entry points the JS host drives (src/host.mjs `drive`): start a unit of work in a fiber, then resume it
-# until it reports {"type":"done"}. Each call returns one JSON message.
+# until it reports {"type":"done"}. Each call leaves one JSON message in /__host/message.
 module WorkerBridge
   def self.start_request
     raise "WorkerBridge.configure has not run in this isolate" unless @configured
@@ -18,7 +18,7 @@ module WorkerBridge
   def self.start(&work)
     @fiber = Fiber.new { |job| run_jobs(job) } if @busy || !@fiber&.alive?
     @busy = true
-    @fiber.resume(work)
+    reply @fiber.resume(work)
   end
 
   def self.run_jobs(job)
@@ -29,7 +29,13 @@ module WorkerBridge
     end
   end
 
-  def self.resume = @fiber.resume
+  def self.resume = reply(@fiber.resume)
+
+  # gotcha: a value returned to JavaScript stays alive until V8 collects its handle, so return only nil.
+  def self.reply(message)
+    File.binwrite("/__host/message", message)
+    nil
+  end
 
   # req: {method, url, headers: {..}}; returns {status, headers}. Bodies travel as raw bytes in host files.
   def self.serve(req)

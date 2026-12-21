@@ -44,10 +44,10 @@ export function createHost() {
     }
   };
   const input = new File([]);
-  const [request, requestBody, responseBody] = [new File([]), new File([]), new File([])];
+  const [request, requestBody, responseBody, message] = [new File([]), new File([]), new File([]), new File([])];
   host.directory = new Directory(new Map([
     ["in", input], ["sql", new HostCall(input, sql)],
-    ["request", request], ["request_body", requestBody], ["response_body", responseBody],
+    ["request", request], ["request_body", requestBody], ["response_body", responseBody], ["message", message],
   ]));
   // gotcha: never pass per-request data as vm.eval source; ruby.wasm does not free it
   host.setRequest = (value, body = new Uint8Array()) => {
@@ -55,6 +55,7 @@ export function createHost() {
     requestBody.data = body;
   };
   host.responseBody = () => responseBody.data;
+  host.message = () => JSON.parse(decoder.decode(message.data));
   return host;
 }
 

@@ -28,7 +28,7 @@ export function restoreRuby(module, { print = console.log, files = new Map() } =
   vm.guest._registry0 = new FinalizationRegistry(instance.exports["canonical_abi_drop_rb-abi-value"]);
 
   let bridge;
-  const message = (method) => JSON.parse(bridge.call(method).toString());
+  const message = (method) => { bridge.call(method); return host.message(); };
   const configure = ({ secretKeyBase }) => {
     bridge ??= vm.eval("WorkerBridge");
     host.setRequest({ secret_key_base: secretKeyBase });

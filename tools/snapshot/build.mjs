@@ -34,7 +34,7 @@ const { vm, instance } = await RubyVM.instantiateModule({ module, wasip1: wasi }
 const initMs = performance.now() - t;
 t = performance.now();
 vm.eval(readFileSync(bootFile, "utf8"));
-const message = (rb) => JSON.parse(vm.eval(rb).toString());
+const message = (rb) => { vm.eval(rb); return host.message(); };
 drive(host.db, message("SnapshotWarmup.start"), () => message("WorkerBridge.resume"));
 vm.eval("GC.start");
 console.log(`ruby init ${initMs.toFixed(0)} ms, boot ${(performance.now() - t).toFixed(0)} ms`);
