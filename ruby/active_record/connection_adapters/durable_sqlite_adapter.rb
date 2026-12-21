@@ -93,6 +93,9 @@ module ActiveRecord
 
         def configure_connection = nil
 
+        # Rails rebuilds a table through a temporary copy, but Durable Objects reject temporary tables.
+        def move_table(from, to, options = {}, &block) = super(from, to, options.except(:temporary), &block)
+
         def perform_query(raw_connection, sql, binds, type_casted_binds, prepare:, notification_payload:, batch: false)
           reply = raw_connection.query(sql, type_casted_binds || [], batch)
           verified!

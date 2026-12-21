@@ -1,7 +1,7 @@
 // Serve many requests from one restored snapshot and report memory growth and latency.
 // usage: node tools/snapshot/soak.mjs snapshot.wasm [requests] [path]
 import { readFileSync } from "node:fs";
-import { applySchema } from "../../src/durable_db.mjs";
+import { prepareDatabase } from "../../src/durable_db.mjs";
 import { treeFromBlob } from "../../src/lazyfs.mjs";
 import { restoreRuby } from "../../src/restore.mjs";
 import { heapChunks } from "./dlmalloc.mjs";
@@ -13,7 +13,7 @@ const files = treeFromBlob(JSON.parse(sibling("lazyfs.json")), sibling("lazyfs.b
 const { vm, instance, host, configure, call } = restoreRuby(new WebAssembly.Module(readFileSync(src)), { files, print: () => {} });
 configure({ secretKeyBase: "soak".repeat(16) });
 host.db = nodeDb();
-applySchema(host.db, JSON.parse(sibling("schema.json")));
+prepareDatabase(host.db, JSON.parse(sibling("schema.json")));
 
 const mib = () => (instance.exports.memory.buffer.byteLength / 2 ** 20).toFixed(1);
 // C heap still in use after a full GC: growth here is a leak, growth in memory alone is slack

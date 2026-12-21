@@ -13,10 +13,14 @@ export function durableDb(storage) {
   };
 }
 
-// schema: {statements: [sql...]} captured at build time. Only applied to an empty database.
-// TODO: apply new migrations to a database that already has a schema.
-export function applySchema(db, schema) {
+// schema: {statements: [sql...], versions: [string...]} captured at build time. Creates the schema in an
+// empty database. Returns true if an existing database lacks some of the versions and needs Rails to migrate it.
+export function prepareDatabase(db, schema) {
   const existing = db.exec("SELECT name FROM sqlite_master WHERE name = 'schema_migrations'").rows;
-  if (existing.length) return;
-  db.transaction(() => { for (const statement of schema.statements) db.exec(statement); });
+  if (!existing.length) {
+    db.transaction(() => { for (const statement of schema.statements) db.exec(statement); });
+    return false;
+  }
+  const applied = new Set(db.exec("SELECT version FROM schema_migrations").rows.map(([version]) => version));
+  return schema.versions.some((version) => !applied.has(version));
 }

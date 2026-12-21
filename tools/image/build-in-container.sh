@@ -29,12 +29,16 @@ bundle install
 # gotcha: mkmf prefers host headers at the cross ruby's prefix (/usr/local) over $top_srcdir, breaking every gem ext
 [ -d /usr/local/include/ruby-3.4.0 ] && mv /usr/local/include/ruby-3.4.0 /usr/local/include/ruby-3.4.0.host
 
-# Ruby source patches are only applied when the source is unpacked, so drop the checkout when they change
-if ! diff -rq /work/patches ruby_wasm_patches >/dev/null 2>&1; then
-  rm -rf ruby_wasm_patches build/checkouts/3.4
+
+# gotcha: rbwasm's cache ignores source patches and linker flags, so drop its Ruby when either changes
+STACK_SIZE="${WASM_STACK_SIZE:-4194304}"
+INPUTS="$(cat /work/patches/* | sha256sum | cut -d' ' -f1) stack=$STACK_SIZE"
+if [ "$(cat .ruby-inputs 2>/dev/null)" != "$INPUTS" ]; then
+  rm -rf ruby_wasm_patches build/checkouts/3.4 build/wasm32-unknown-wasip1/ruby-3.4-* rubies/ruby-3.4-*
   cp -r /work/patches ruby_wasm_patches
+  echo "$INPUTS" > .ruby-inputs
 fi
-sed -i "s/stack-size=16777216/stack-size=${WASM_STACK_SIZE:-4194304}/" "$(bundle show ruby_wasm)/lib/ruby_wasm/packager/core.rb"
+sed -i "s/stack-size=16777216/stack-size=$STACK_SIZE/" "$(bundle show ruby_wasm)/lib/ruby_wasm/packager/core.rb"
 bin/rails wasmify:build:core
 bin/rails wasmify:pack
 
@@ -42,4 +46,6 @@ mkdir -p /work/out
 cp -v tmp/wasmify/*.wasm dist/*.wasm /work/out/ 2>/dev/null || true
 find . -name '*.wasm' -newer Gemfile -not -path './vendor/*' -exec ls -la {} +
 cp Gemfile Gemfile.lock config/wasmify.yml /work/out/
+# the interpreter without packed files is what the snapshot is built from
+cp -v "$(ls -td rubies/*/usr/local/bin/ruby | head -n 1)" /work/out/ruby-unpacked.wasm
 echo BUILD_OK

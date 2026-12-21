@@ -13,6 +13,14 @@ module WorkerBridge
     start { { response: serve(JSON.parse(File.binread("/__host/request"))) } }
   end
 
+  def self.start_migrate = start { migrate }
+
+  # The default migrations path is relative to the working directory, which is "/" here.
+  def self.migrate
+    ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate").to_s).migrate
+    nil
+  end
+
   # One fiber is reused for all work: each new one costs a 24 KiB buffer until the next GC.
   # A unit of work that never finished leaves its fiber suspended mid-call, so that fiber is abandoned.
   def self.start(&work)
@@ -81,8 +89,7 @@ module SnapshotWarmup
 
   def self.start
     WorkerBridge.start do
-      # the default migrations path is relative to the working directory, which is "/" here
-      ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate").to_s).migrate
+      WorkerBridge.migrate
       Rails.application.eager_load!
       resolve_autoloads
       exercise_models

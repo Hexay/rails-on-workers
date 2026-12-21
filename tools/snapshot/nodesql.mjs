@@ -35,7 +35,8 @@ export function nodeDb() {
           statements.push(`INSERT INTO ${table} (${Object.keys(row).join(", ")}) VALUES (${Object.values(row).map(quote).join(", ")})`);
         }
       }
-      return { statements };
+      const versions = db.prepare("SELECT version FROM schema_migrations ORDER BY version").all().map((r) => r.version);
+      return { statements, versions };
     },
   };
 }

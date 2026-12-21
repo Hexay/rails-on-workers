@@ -3,7 +3,7 @@ import snapshot from "../build/image/snapshot.wasm";
 import lazyIndex from "../build/image/snapshot.lazyfs.json";
 import lazyBlob from "../build/image/snapshot.lazyfs.bin";
 import schema from "../build/image/snapshot.schema.json";
-import { applySchema, durableDb } from "./durable_db.mjs";
+import { durableDb, prepareDatabase } from "./durable_db.mjs";
 import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
 
@@ -25,7 +25,7 @@ export class RailsApp extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.db = durableDb(ctx.storage);
-    applySchema(this.db, schema);
+    this.needsMigration = prepareDatabase(this.db, schema);
   }
 
   async fetch(request) {
@@ -34,6 +34,10 @@ export class RailsApp extends DurableObject {
     try {
       configureOnce(this.env);
       ruby.host.db = this.db;
+      if (this.needsMigration) {
+        ruby.migrate();
+        this.needsMigration = false;
+      }
       res = ruby.call({ method: request.method, url: request.url, headers: Object.fromEntries(request.headers), body });
     } catch (e) {
       console.error(String(e));
