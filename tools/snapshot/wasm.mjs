@@ -53,6 +53,13 @@ export function assemble(buf, sections) {
 
 const find = (sections, id) => sections.find((s) => s.id === id);
 
+// Bytes of memory the module starts with, which covers all of its static data.
+export function initialMemoryBytes(sections) {
+  const r = new Reader(find(sections, SEC.memory).body);
+  if (r.u32() !== 1) throw new Error("expected exactly one memory");
+  return r.limits().min * 65536;
+}
+
 function countImportedGlobals(sections) {
   const sec = find(sections, SEC.import);
   if (!sec) return 0;

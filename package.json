@@ -7,7 +7,9 @@
     "snapshot": "node --no-warnings tools/snapshot/build.mjs build/image/ruby-bare.wasm build/fs railsapp src/boot.rb build/image/snapshot.wasm",
     "verify": "node --no-warnings tools/snapshot/verify.mjs build/image/snapshot.wasm",
     "verify:isolation": "node --no-warnings tools/snapshot/isolation.mjs build/image/snapshot.wasm",
-    "deploy": "npm run snapshot && wrangler deploy && wrangler deploy -c router/wrangler.jsonc"
+    "verify:lazy": "node --no-warnings tools/snapshot/lazycheck.mjs build/image/snapshot.wasm",
+    "check": "tools/check.sh",
+    "deploy": "npm run snapshot && npm run check &&wrangler deploy && wrangler deploy -c router/wrangler.jsonc"
   },
   "dependencies": {
     "@ruby/3.4-wasm-wasi": "2.10.1",

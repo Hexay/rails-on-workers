@@ -9,7 +9,8 @@ import { createHost, drive } from "../../src/host.mjs";
 import { loadTree } from "./hostfs.mjs";
 import { packLazyFiles } from "./lazyfs.mjs";
 import { nodeDb } from "./nodesql.mjs";
-import { bakeSnapshot, exportMutableGlobals, globalExportName, listGlobals, parseSections } from "./wasm.mjs";
+import { clearFreeChunks } from "./dlmalloc.mjs";
+import { bakeSnapshot, exportMutableGlobals, globalExportName, initialMemoryBytes, listGlobals, parseSections } from "./wasm.mjs";
 
 const [src, fsRoot, appDir, bootFile, out] = process.argv.slice(2);
 const sibling = (ext) => out.replace(/\.wasm$/, `.${ext}`);
@@ -52,6 +53,8 @@ for (const g of listGlobals(parseSections(original)).filter((g) => g.mutable)) {
   globals.set(g.index, instance.exports[globalExportName(g.index)].value);
 }
 const memory = Buffer.from(instance.exports.memory.buffer);
+const cleared = clearFreeChunks(memory, initialMemoryBytes(parseSections(original)));
+console.log(`cleared ${mib(cleared)} MiB of free heap`);
 const baked = bakeSnapshot(original, memory, globals);
 writeFileSync(out, baked.wasm);
 console.log(

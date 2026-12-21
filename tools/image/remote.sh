@@ -12,6 +12,7 @@ case "${1:-}" in
   start)
     $SSH "mkdir -p ~/$RDIR"
     scp -q "$HERE/build-in-container.sh" "buildbox:$RDIR/build.sh"
+    rsync -a --delete "$HERE/patches/" "buildbox:$RDIR/patches/"
     $SSH "cd ~/$RDIR && rm -f done && docker rm -f $NAME >/dev/null 2>&1; \
       setsid nohup sh -c 'docker run --name $NAME --cpus 5 --memory 10g -e JOBS=5 -v \$HOME/$RDIR:/work ruby:3.4-bookworm bash /work/build.sh; echo \"exit=\$?\" > done' > build.log 2>&1 < /dev/null &"
     echo started ;;

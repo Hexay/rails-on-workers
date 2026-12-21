@@ -3,7 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const SKIP_GEMS = /^(mail|rdoc|rbs|irb|reline|net-imap|net-pop|net-smtp|thor|rake|minitest|test-unit|power_assert|debug|wasmify-rails|tzinfo-data|js)-\d/;
+const SKIP_GEMS = /^(mail|rdoc|rbs|irb|reline|net-imap|net-pop|net-smtp|thor|rake|minitest|test-unit|power_assert|debug|wasmify-rails|js)-\d/;
 
 function walk(dir, visit, rel = "") {
   for (const e of readdirSync(dir, { withFileTypes: true })) {

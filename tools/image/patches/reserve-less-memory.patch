@@ -1,0 +1,25 @@
+Wasm has no lazily committed pages: every reserved byte counts against the isolate's memory limit.
+Both sizes are starting points; the fiber pool still grows and a full shape cache falls back to a search.
+
+--- a/shape.c
++++ b/shape.c
+@@ -30,7 +30,7 @@
+ #define SHAPE_BUFFER_SIZE 0x8000
+ #endif
+
+-#define REDBLACK_CACHE_SIZE (SHAPE_BUFFER_SIZE * 32)
++#define REDBLACK_CACHE_SIZE (SHAPE_BUFFER_SIZE * 1)
+
+ /* This depends on that the allocated memory by Ruby's allocator or
+  * mmap is not located at an odd address. */
+--- a/cont.c
++++ b/cont.c
+@@ -64,7 +64,7 @@
+ #define FIBER_POOL_INITIAL_SIZE 8
+ #define FIBER_POOL_ALLOCATION_MAXIMUM_SIZE 32
+ #else
+-#define FIBER_POOL_INITIAL_SIZE 32
++#define FIBER_POOL_INITIAL_SIZE 4
+ #define FIBER_POOL_ALLOCATION_MAXIMUM_SIZE 1024
+ #endif
+ #ifdef RB_EXPERIMENTAL_FIBER_POOL
