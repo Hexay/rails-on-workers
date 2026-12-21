@@ -168,7 +168,7 @@ export function nonZeroRuns(memory, gap) {
   return runs;
 }
 
-const MAX_SEGMENTS = 50000;
+const MAX_SEGMENTS = 90000; // V8 rejects modules with more than 100,000
 
 // Bake captured memory and mutable-global values into `buf` so instantiation alone restores the state.
 export function bakeSnapshot(buf, memory, globalValues) {
@@ -185,7 +185,7 @@ export function bakeSnapshot(buf, memory, globalValues) {
 
   find(sections, SEC.global).body = globalSection(sections, globalValues);
 
-  let gap = 64, runs;
+  let gap = 32, runs;
   do { runs = nonZeroRuns(memory, gap); gap *= 4; } while (runs.length > MAX_SEGMENTS);
   const parts = [uleb(runs.length)];
   let dataBytes = 0;

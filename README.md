@@ -13,7 +13,8 @@ Real Ruby on Rails (CRuby compiled to WebAssembly) running inside a Cloudflare W
    already-booted Rails without running any Ruby. Requests are served by a Durable Object that hosts the
    VM and its SQLite database. See `docs/database.md`.
 4. **Router Worker** (`src/router.mjs`): the public entry point. It is separate so that new edge isolates
-   load a few hundred bytes instead of the whole snapshot.
+   load a few hundred bytes instead of the whole snapshot. It also serves `public/` and the compiled
+   assets as Workers static assets (`build/public`, written by the snapshot build), without running Rails.
 
 See `docs/snapshot.md` for memory, secrets and randomness in a restored VM.
 
@@ -31,7 +32,7 @@ Local runs read it from `.dev.vars`, which `tools/smoke.sh` creates.
 |---|---|
 | `tools/image/remote.sh start` then `wait`, `fetch` | Rebuild the Ruby image on buildbox (gems, patches or stack size changed) |
 | `npm run snapshot` | Boot the app in `railsapp/` and write `build/image/snapshot.*` |
-| `npm run check` | All checks below in parallel: isolation, lazy files, CRUD in local workerd |
+| `npm run check` | All checks below in parallel: isolation, lazy files, crash recovery, assets and CRUD in local workerd |
 | `npm run verify -- /path 'POST:/path:form=body'` | Restore the snapshot in Node and serve requests |
 | `node tools/snapshot/soak.mjs build/image/snapshot.wasm 3000 /posts` | Latency, memory growth and leaked bytes per request |
 | `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
@@ -46,8 +47,9 @@ refresh the file tree: `node tools/extract-vfs.mjs build/image/app.wasm build/fs
 
 ## Known limits
 
-- Code paths not exercised at build time can hit a missing file. Framework autoloads are resolved and
-  unloaded gem files ship as a fallback, but the standard library is not included.
+- Ruby files the snapshot did not load are read from a compressed pack on first use, which costs CPU in
+  that request. A few development gems and standard libraries are left out (`tools/snapshot/lazyfs.mjs`).
 - Ruby's hash seed is frozen into the snapshot, so it is the same in every isolate.
 - An initializer that derives its own key from `secret_key_base` at boot keeps the build-time placeholder.
-- No threads, sockets, Action Cable, Active Storage or background jobs. Static assets are not served.
+- No threads, sockets, Action Cable, Active Storage or background jobs.
+- A request that crashes the VM returns 500 and is not retried; the next one gets a fresh VM.

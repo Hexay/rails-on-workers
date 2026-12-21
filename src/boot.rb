@@ -5,6 +5,10 @@ require "/rails/config/environment"
 require "json"
 require "base64"
 
+# RubyGems' `require` activates default gems from their spec files, which the Worker does not have.
+# Without this table it searches $LOAD_PATH, which already contains every gem.
+Gem.instance_variable_get(:@path_to_default_spec_map).clear
+
 # Entry points the JS host drives (src/host.mjs `drive`): start a unit of work in a fiber, then resume it
 # until it reports {"type":"done"}. Each call leaves one JSON message in /__host/message.
 module WorkerBridge

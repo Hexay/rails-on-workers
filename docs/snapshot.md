@@ -19,6 +19,17 @@ Native Ruby reserves large sparse areas because untouched pages are free there; 
   contents behind and they would ship in the module.
 - Time zone definitions load on first use instead of being parsed into the heap.
 
+## Bundle size
+
+The memory image is most of the bundle. Dropping Bundler or framework test classes after boot was tried
+and saves nothing measurable. If an app nears the 64 MiB cap, the unused lever is shipping the image
+compressed and inflating it at startup: about 41 MiB becomes 14 MiB for roughly 110 ms of CPU in Node.
+
+## Crashes
+
+A Ruby exception leaves the VM usable. Anything else, such as a wasm trap, may have corrupted it, so
+`src/runtime.mjs` drops the VM and restores a new one for the next request.
+
 ## Crossing between JavaScript and Ruby
 
 Requests, replies and bodies travel through virtual files in `/__host` (`src/host.mjs`). The obvious

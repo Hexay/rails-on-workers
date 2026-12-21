@@ -50,7 +50,7 @@ const published = writePublicDir(tree.get("rails").contents.get("public"), resol
 console.log(`public: ${published.length} files, ${published.filter((p) => p.startsWith("assets/")).length} compiled assets`);
 const schema = host.db.dumpSchema();
 writeFileSync(sibling("schema.json"), JSON.stringify(schema));
-console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.blob.length)} MiB; schema: ${schema.statements.length} statements`);
+console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.bytes)} MiB packed to ${mib(lazy.blob.length)}; schema: ${schema.statements.length} statements`);
 
 const globals = new Map();
 for (const g of listGlobals(parseSections(original)).filter((g) => g.mutable)) {
