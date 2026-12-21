@@ -1,6 +1,7 @@
 // Boot Rails once in Node, then bake the VM's memory and globals into a new module.
 // usage: node tools/snapshot/build.mjs bare-ruby.wasm fs-root rails-app-dir boot.rb out.wasm
-// Also writes out.lazyfs.{bin,json} (files the Worker may still read) and out.schema.json.
+// Also writes out.lazyfs.{bin,json} (files the Worker may still read), out.schema.json,
+// and the static files for the router Worker in ../public.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Directory, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
@@ -9,6 +10,7 @@ import { createHost, drive } from "../../src/host.mjs";
 import { loadTree } from "./hostfs.mjs";
 import { packLazyFiles } from "./lazyfs.mjs";
 import { nodeDb } from "./nodesql.mjs";
+import { writePublicDir } from "./publicdir.mjs";
 import { clearFreeChunks } from "./dlmalloc.mjs";
 import { bakeSnapshot, exportMutableGlobals, globalExportName, initialMemoryBytes, listGlobals, parseSections } from "./wasm.mjs";
 
@@ -44,6 +46,8 @@ writeFileSync(`${out}.loaded.json`, loadedJson);
 const lazy = packLazyFiles(resolve(fsRoot), resolve(appDir), JSON.parse(loadedJson));
 writeFileSync(sibling("lazyfs.bin"), lazy.blob);
 writeFileSync(sibling("lazyfs.json"), JSON.stringify(lazy.index));
+const published = writePublicDir(tree.get("rails").contents.get("public"), resolve(out, "../../public"));
+console.log(`public: ${published.length} files, ${published.filter((p) => p.startsWith("assets/")).length} compiled assets`);
 const schema = host.db.dumpSchema();
 writeFileSync(sibling("schema.json"), JSON.stringify(schema));
 console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.blob.length)} MiB; schema: ${schema.statements.length} statements`);

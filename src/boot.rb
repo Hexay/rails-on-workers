@@ -90,6 +90,8 @@ module SnapshotWarmup
   def self.start
     WorkerBridge.start do
       WorkerBridge.migrate
+      # before any page renders, so that the asset resolver finds the manifest; see tools/snapshot/publicdir.mjs
+      Rails.application.assets.processor.process
       Rails.application.eager_load!
       resolve_autoloads
       exercise_models

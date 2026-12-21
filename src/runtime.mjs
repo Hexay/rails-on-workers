@@ -1,0 +1,46 @@
+import { RbError, RbFatalError } from "@ruby/wasm-wasi/dist/vm";
+
+// A Ruby exception that escaped Rails leaves the VM usable; any other failure may have corrupted it.
+const vmSurvives = (e) =>
+  e instanceof RbError && !(e instanceof RbFatalError) && !e.message.startsWith("Something went wrong in Ruby VM");
+
+// Owns the isolate's restored Ruby and replaces it if it crashes.
+// `restore` returns a fresh VM, see restoreRuby in restore.mjs. The first one is made immediately, in global scope.
+export class RailsRuntime {
+  #restore;
+  #ruby;
+  #configured = false;
+  restarts = 0;
+
+  constructor(restore) {
+    this.#restore = restore;
+    this.#ruby = restore();
+  }
+
+  get ruby() { return this.#ruby; }
+  get memoryMiB() { return this.#ruby ? this.#ruby.instance.exports.memory.buffer.byteLength / 2 ** 20 : 0; }
+
+  // Run `work(ruby)` against `db`. A failure is rethrown; the request is not retried since it may have had effects.
+  run(db, secretKeyBase, work) {
+    if (!secretKeyBase) throw new Error("SECRET_KEY_BASE is not set; see README");
+    if (!this.#ruby) {
+      this.#ruby = this.#restore();
+      this.restarts++;
+    }
+    try {
+      this.#ruby.host.db = db;
+      if (!this.#configured) {
+        this.#ruby.configure({ secretKeyBase });
+        this.#configured = true;
+      }
+      return work(this.#ruby);
+    } catch (e) {
+      if (!vmSurvives(e)) {
+        // restored on the next run, so that this VM's memory can be reclaimed first
+        this.#ruby = null;
+        this.#configured = false;
+      }
+      throw e;
+    }
+  }
+}

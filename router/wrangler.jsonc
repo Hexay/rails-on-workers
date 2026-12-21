@@ -2,6 +2,8 @@
   "name": "rails-on-workers",
   "main": "../src/router.mjs",
   "compatibility_date": "2026-12-01",
+  // served before the Worker runs; anything not found here goes to Rails
+  "assets": { "directory": "../build/public", "html_handling": "none", "not_found_handling": "none" },
   "durable_objects": { "bindings": [{ "name": "RAILS", "class_name": "RailsApp", "script_name": "rails-on-workers-app" }] },
   // v1/v2: this script hosted RailsApp itself before the split
   "migrations": [

@@ -21,4 +21,6 @@ if [ $# -eq 0 ]; then
 else
   "${@//\{\}/$BASE}"
 fi
+STATUS=$?
 echo "== log tail"; grep -v '^\s*$\|explorer/api\|Useful routes\|curl -X\|OpenAPI' "$LOG" | tail -n "${LOG_TAIL:-8}" | cut -c1-300
+exit $STATUS

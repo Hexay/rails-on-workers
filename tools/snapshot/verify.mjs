@@ -23,6 +23,7 @@ for (const spec of specs.length ? specs : ["/up", "/up"]) {
   const headers = form ? { "content-type": "application/x-www-form-urlencoded" } : {};
   t = performance.now();
   const res = call({ method, url: `http://localhost${path}`, headers, body: Buffer.from(form ?? "") });
+  if (res.status >= 500) process.exitCode = 1;
   const body = Buffer.from(res.body).toString().replace(/\s+/g, " ");
   console.log(`${method} ${path} -> ${res.status} in ${(performance.now() - t).toFixed(1)} ms: ${body.slice(0, Number(process.env.BODY_CHARS ?? 160))}`);
 }
