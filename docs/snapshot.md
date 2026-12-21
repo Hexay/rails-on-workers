@@ -1,0 +1,30 @@
+# Living with a restored VM
+
+## Shared state
+
+Every isolate starts from the same bytes, so anything secret or random must be replaced before the first
+request. `WorkerBridge.configure` in `src/boot.rb` reseeds Ruby's and OpenSSL's generators and swaps in
+`SECRET_KEY_BASE`, dropping each value Rails memoized from the placeholder. Requests are refused until it
+has run. `tools/snapshot/isolation.mjs` checks all of this by restoring several isolates side by side.
+
+## Memory
+
+An isolate gets 128 MB and wasm memory never shrinks, so reserved bytes matter as much as used ones.
+Native Ruby reserves large sparse areas because untouched pages are free there; on wasm they are not.
+
+- `tools/image/patches/` lowers the fiber pool's initial size and the object-shape cache.
+- `tools/image/build-in-container.sh` lowers the C stack from 16 MiB. The stack sits at the bottom of
+  memory, so an overflow traps instead of corrupting data.
+- `tools/snapshot/dlmalloc.mjs` zeroes freed heap blocks before baking, because `free` leaves their old
+  contents behind and they would ship in the module.
+- Time zone definitions load on first use instead of being parsed into the heap.
+
+## Crossing between JavaScript and Ruby
+
+Requests, replies and bodies travel through virtual files in `/__host` (`src/host.mjs`). The obvious
+alternatives leak in ruby.wasm:
+
+- `vm.eval` never frees its source, so per-request data must not be passed that way.
+- A Ruby value returned to JavaScript stays alive until V8 collects its handle, which it has little
+  reason to do. Bridge methods return `nil`.
+- Each new fiber holds a 24 KiB buffer until the next GC, so one fiber is reused for all work.
