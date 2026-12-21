@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { restoreRuby } from "../../src/restore.mjs";
 import { heapChunks } from "./dlmalloc.mjs";
 
-const STACK_END = 2 ** 24;
+const STACK_END = 2 ** 22; // WASM_STACK_SIZE in tools/image/build-in-container.sh
 const { vm, instance } = restoreRuby(new WebAssembly.Module(readFileSync(process.argv[2])));
 const memory = new Uint8Array(instance.exports.memory.buffer.slice(0));
 const words = new Uint32Array(memory.buffer);
