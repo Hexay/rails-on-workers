@@ -41,7 +41,7 @@ Local runs read it from `.dev.vars`, which `tools/smoke.sh` creates.
 | `tools/smoke.sh [cmd {}]` | Run in local workerd; `{}` is the base URL |
 | `node tools/app-check.mjs URL` | Sign up, post, comment, upload, background job; deletes the account it made |
 | `node tools/upload-stress.mjs URL [uploads]` | Whether a deployment's memory survives full-size uploads |
-| `node tools/browser-check.mjs URL` | Live updates in headless Chromium |
+| `node tools/browser-check.mjs URL` | Live updates and posting a photo, in headless Chromium |
 | `tools/cold-start.sh URL [samples]` | Redeploy repeatedly and time the first requests |
 | `npm run deploy` | Snapshot, check, then deploy both Workers |
 | `tools/tail-one.sh URL` | CPU time and outcome of one live request |

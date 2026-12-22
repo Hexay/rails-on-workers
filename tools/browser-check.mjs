@@ -1,10 +1,12 @@
 // Open a post in headless Chromium and check that a comment made elsewhere appears without a reload, over one
-// socket that outlives Action Cable's usual 6 s without pings. Needs Chromium: set CHROME or install Playwright's.
+// socket that outlives Action Cable's usual 6 s without pings. Then post a photo.
+// Needs Chromium: set CHROME or install Playwright's.
 // usage: node tools/browser-check.mjs BASE_URL
 import { spawn } from "node:child_process";
 import { globSync, mkdtempSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { checkPhoto } from "./photo-check.mjs";
 import { accountForm, visitor } from "./visitor.mjs";
 
 const base = process.argv[2];
@@ -56,9 +58,11 @@ async function openBrowser() {
 const browser = await openBrowser();
 const { send, submit } = visitor(base);
 const id = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
-await submit("/registration/new", "/registration", accountForm(`browser-${id}@example.com`, crypto.randomUUID()));
+const [email, password] = [`browser-${id}@example.com`, crypto.randomUUID()];
+await submit("/registration/new", "/registration", accountForm(email, password));
 await submit("/posts", "/posts", { "post[title]": `browser-${id}`, "post[body]": "hi" });
 const path = (await send("/posts")).html.match(new RegExp(`href="(/posts/\\d+)">browser-${id}<`))?.[1];
+let photoPath;
 try {
   for (const domain of ["Runtime", "Network", "Page"]) await browser.command(`${domain}.enable`);
   await browser.command("Page.navigate", { url: base + path });
@@ -73,11 +77,12 @@ try {
   check("count is updated", await browser.until('document.querySelector("#comments_count").textContent === "2 comments"'), true);
   check("page was not reloaded", await browser.evaluate("window.sameDocument"), true);
   check("sockets opened", browser.events.filter((e) => e.method === "Network.webSocketCreated").length, 1);
+  photoPath = await checkPhoto({ browser, check, base, email, password, title: `photo-${id}` });
   const errors = browser.events.filter((e) => e.method === "Runtime.exceptionThrown").map((e) => e.params.exceptionDetails.exception?.description);
   check("script errors", errors.join("; "), "");
 } finally {
   await browser.close();
-  await submit("/posts", path);
+  for (const post of [path, photoPath]) if (post) await submit("/posts", post);
   await submit("/posts", "/registration");
 }
 process.exit(failures ? 1 : 0);

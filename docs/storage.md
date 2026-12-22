@@ -28,7 +28,9 @@ tries it on a real deployment.
 
 - Direct uploads are off. Rails leaves that endpoint open to everyone, and each call stores a row.
 - `rails_storage_redirect` URLs do not work, because the service has no URLs of its own.
-- No variants, previews or image dimensions: those run native programs. Images keep their metadata, including any
-  location a camera wrote into them.
+- No variants, previews or image dimensions: those run native programs. The demo app's page redraws a photo before
+  sending it (`railsapp/app/javascript/shrink_image.js`), which fits it under the limit and drops metadata such as
+  the location. The server does not check for metadata, so GIFs and uploads made without the page's script keep theirs.
+  An animated WebP becomes a still image.
 - Accept only `ActionDispatch::Http::UploadedFile` from a form, as `PostsController` does. Rails also takes a string
   as the id of a stored file, and that id is part of every image's URL.
