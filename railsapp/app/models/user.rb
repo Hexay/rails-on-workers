@@ -1,4 +1,7 @@
 class User < ApplicationRecord
+  # before the posts lose their author, below; their text stays
+  before_destroy { posts.with_attached_image.each { |post| post.image.purge_later } }
+
   has_secure_password
   has_many :sessions, dependent: :destroy
   has_many :posts, dependent: :nullify

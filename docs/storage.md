@@ -1,0 +1,34 @@
+# File uploads: Active Storage in the Durable Object database
+
+`has_one_attached` and `has_many_attached` work as in any Rails app. Each file is one row of `durable_files`, next to
+the app's own tables, so no R2 bucket is needed.
+
+- `ruby/active_storage/service/durable_service.rb` is the storage service. Bytes cross to JavaScript through the
+  virtual file `/__host/blob`, not as base64 in JSON, which cost enough extra copies in Ruby to exceed 128 MB.
+- `ruby/durable_storage.rb` keeps an uploaded file in memory instead of a `Tempfile`, and runs streaming controllers
+  without their thread, the way Rails' own controller tests do. A streamed response is therefore sent whole at its end.
+- Files are served by Rails' proxy controller at a stable URL that browsers may cache for good.
+- Deleting is a background job, see `docs/jobs.md`.
+
+## Limits
+
+| What | Limit | Where |
+|---|---|---|
+| Request body | 3 MiB, then a plain 413 | `src/body.mjs` |
+| Image in the demo app | 2 MB each, 20 MB per user, 500 MB in total | `railsapp/app/models/concerns/image_upload.rb` |
+| Database row | 8 MB (Cloudflare) | |
+| Storage on the Free plan | 5 GB per account; Cloudflare's pages disagree on whether one object may hold 1 or 10 GB | |
+
+Memory is what keeps the body limit low: Ruby's memory never shrinks, and one upload is copied several times.
+`collect_bulk` in `src/boot.rb` runs a GC after bulky requests, because Ruby counts objects rather than bytes. With it,
+memory levels off below 80 MiB. `tools/snapshot/storagecheck.mjs` checks that, and `tools/upload-stress.mjs URL`
+tries it on a real deployment.
+
+## Differences from Rails
+
+- Direct uploads are off. Rails leaves that endpoint open to everyone, and each call stores a row.
+- `rails_storage_redirect` URLs do not work, because the service has no URLs of its own.
+- No variants, previews or image dimensions: those run native programs. Images keep their metadata, including any
+  location a camera wrote into them.
+- Accept only `ActionDispatch::Http::UploadedFile` from a form, as `PostsController` does. Rails also takes a string
+  as the id of a stored file, and that id is part of every image's URL.

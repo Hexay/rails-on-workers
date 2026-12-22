@@ -13,7 +13,8 @@ export function durableDb(storage) {
   };
 }
 
-// Tables of this runtime rather than the app: the job queue (src/jobs.mjs) and the cache (durable_cache_store.rb).
+// Tables of this runtime rather than the app: the job queue (src/jobs.mjs), the cache (durable_cache_store.rb) and
+// uploaded files (durable_service.rb).
 // Rails migrations do not know them; names start with durable_ so that dumpSchema can leave them out.
 export function prepareInternalTables(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS durable_jobs (
@@ -21,6 +22,7 @@ export function prepareInternalTables(db) {
     attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT)`);
   db.exec(`CREATE TABLE IF NOT EXISTS durable_cache (
     id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, value TEXT NOT NULL, expires_at REAL)`);
+  db.exec("CREATE TABLE IF NOT EXISTS durable_files (key TEXT PRIMARY KEY, data BLOB NOT NULL)");
 }
 
 // schema: {statements: [sql...], versions: [string...]} captured at build time. Creates the schema in an

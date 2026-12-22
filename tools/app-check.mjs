@@ -1,5 +1,6 @@
 // Use the app like a visitor would: accounts, posts, comments, and a background job. Cleans up after itself.
 // usage: node tools/app-check.mjs BASE_URL
+import { randomBytes } from "node:crypto";
 import { connect } from "./cable-client.mjs";
 import { accountForm, visitor } from "./visitor.mjs";
 
@@ -67,6 +68,36 @@ for (const start = Date.now(); !counted && Date.now() - start < 15000;) {
   if (!counted) await new Promise((r) => setTimeout(r, 250));
 }
 check("background job counted the words", counted, true);
+
+const png = Buffer.concat([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"), randomBytes(1.5 * 2 ** 20)]);
+const image = (bytes, name = "a.png") => new File([bytes], name, { type: "image/png" });
+const postImage = (suffix, value) => submit("/posts", "/posts", { "post[title]": `${title}-${suffix}`, "post[body]": "", "post[image]": value });
+const refused = await postImage("fake", image("not a picture"));
+check("fake image is refused", refused.status === 422 && refused.html.includes("must be a PNG"), true);
+const large = await postImage("large", image(Buffer.concat([png, png]).subarray(0, 2.5 * 2 ** 20)));
+check("image over 2 MB is refused", large.status === 422 && large.html.includes("must be at most 2 MB"), true);
+check("huge upload is cut off", (await postImage("huge", image(Buffer.alloc(4 * 2 ** 20)))).status, 413);
+check("post with an image", (await postImage("image", image(png))).status, 302);
+const imagePost = (await send("/posts")).html.match(new RegExp(`href="(/posts/\\d+)">${title}-image<`))?.[1];
+const src = new URL((await send(imagePost)).html.match(/<img[^>]*src="([^"]*)"/)?.[1], base).pathname;
+const served = await fetch(base + src);
+check("image is served intact", Buffer.compare(Buffer.from(await served.arrayBuffer()), png), 0);
+check("image headers", `${served.headers.get("content-type")} ${served.headers.get("cache-control")}`, /^image\/png .*(public.*immutable|immutable.*public)/);
+check("image is not sent again", (await fetch(base + src, { headers: { "if-none-match": served.headers.get("etag"), "if-modified-since": served.headers.get("last-modified") } })).status, 304);
+const token = (await send("/posts")).html.match(/name="csrf-token" content="([^"]*)"/)?.[1];
+check("direct uploads are off", (await send("/rails/active_storage/direct_uploads", { "blob[filename]": "x", "blob[byte_size]": "1", "blob[checksum]": "x", "blob[content_type]": "image/png", authenticity_token: token })).status, 404);
+const signedId = src.match(/proxy\/([^/]+)/)[1];
+await postImage("stolen", signedId);
+const stolenPost = (await send("/posts")).html.match(new RegExp(`href="(/posts/\\d+)">${title}-stolen<`))?.[1];
+check("someone's file cannot be attached by its id", (await send(stolenPost)).html.includes("<img"), false);
+await submit("/posts", stolenPost);
+await submit("/posts", imagePost);
+let gone = false;
+for (const start = Date.now(); !gone && Date.now() - start < 15000;) {
+  gone = (await fetch(base + src, { cache: "no-store" })).status === 404;
+  if (!gone) await new Promise((r) => setTimeout(r, 250));
+}
+check("deleting the post deletes the image", gone, true);
 
 check("delete post", (await submit("/posts", path)).status, 303);
 check("deleted post", (await send(path)).status, 404);

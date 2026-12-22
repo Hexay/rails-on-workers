@@ -4,6 +4,7 @@ import memoryBlob from "../build/image/snapshot.memory.bin";
 import lazyIndex from "../build/image/snapshot.lazyfs.json";
 import lazyBlob from "../build/image/snapshot.lazyfs.bin";
 import meta from "../build/image/snapshot.meta.json";
+import { readBody } from "./body.mjs";
 import { Cable } from "./cable.mjs";
 import { durableDb, prepareDatabase, prepareInternalTables } from "./durable_db.mjs";
 import { nextRunAt, runDueJobs } from "./jobs.mjs";
@@ -34,7 +35,7 @@ export class RailsApp extends DurableObject {
 
   // Run `work(ruby)` on an up-to-date database.
   run(work) {
-    return runtime.run(this.services,this.env.SECRET_KEY_BASE, (ruby) => {
+    return runtime.run(this.services, this.env.SECRET_KEY_BASE, (ruby) => {
       if (this.needsMigration) {
         ruby.migrate();
         this.needsMigration = false;
@@ -79,7 +80,8 @@ export class RailsApp extends DurableObject {
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket" && new URL(request.url).pathname === "/cable") {
       return this.cableEvent(() => this.cable.open(request));
     }
-    const body = new Uint8Array(await request.arrayBuffer());
+    const body = await readBody(request);
+    if (!body) return new Response("The upload is too large.", { status: 413 });
     let res;
     try {
       res = this.run((ruby) =>

@@ -1,4 +1,6 @@
 class Post < ApplicationRecord
+  include ImageUpload
+
   # posts created before accounts existed have no author
   belongs_to :user, optional: true
   has_many :comments, dependent: :destroy

@@ -5,6 +5,8 @@ require "/rails/config/environment"
 require "json"
 require "host_kdf"
 require "durable_cable"
+require "durable_storage"
+DurableStorage.install
 
 # the default one waits on a thread
 Turbo::ThreadDebouncer.debouncer_class = Turbo::ImmediateDebouncer
@@ -74,18 +76,29 @@ module WorkerBridge
     end
     # Cloudflare always sets this header itself, so a client cannot forge it
     opts["REMOTE_ADDR"] = req["headers"]["cf-connecting-ip"] || "127.0.0.1"
+    opts["rack.multipart.tempfile_factory"] = DurableStorage::MemoryFile::FACTORY
     Rack::MockRequest.env_for(req["url"], opts)
   end
 
   # Returns {status, headers}. Bodies travel as raw bytes in host files.
   def self.serve(req)
-    env = rack_env(req, input: File.binread("/__host/request_body"))
-    status, headers, body = Rails.application.call(env)
-    out = String.new(encoding: Encoding::BINARY)
-    body.each { |chunk| out << chunk.b }
+    input = File.binread("/__host/request_body")
+    status, headers, body = Rails.application.call(rack_env(req, input: input))
+    size = input.bytesize
+    File.open("/__host/response_body", "wb") { |out| body.each { |chunk| size += out.write(chunk) } }
     body.close if body.respond_to?(:close)
-    File.binwrite("/__host/response_body", out)
+    collect_bulk(size)
     { status: status, headers: headers.to_a }
+  end
+
+  BULK_BYTES = 2**20
+
+  # Ruby counts objects more than bytes, so a few large files would grow the memory, which never shrinks, before a GC.
+  def self.collect_bulk(size)
+    @bulk = @bulk.to_i + size if size > BULK_BYTES / 8
+    return if @bulk.to_i < BULK_BYTES
+    GC.start(full_mark: false)
+    @bulk = 0
   end
 
   # Replace the state every isolate would otherwise share: random generators and the application secret.
@@ -112,6 +125,10 @@ module WorkerBridge
   def self.install_gem_secrets(app)
     global_ids = GlobalID::Verifier.new(app.key_generator.generate_key("signed_global_ids"))
     SignedGlobalID.verifier = app.config.global_id.verifier = global_ids
+    if defined?(ActiveStorage::Engine)
+      ActiveStorage.verifier = app.message_verifier("ActiveStorage")
+      ActiveStorage::Blob.instance_variable_set(:@signed_id_verifier, nil)
+    end
     return unless defined?(Turbo)
     Turbo.instance_variable_set(:@signed_stream_verifier, nil)
     Turbo.signed_stream_verifier_key = app.key_generator.generate_key("turbo/signed_stream_verifier_key")
@@ -133,8 +150,21 @@ module SnapshotWarmup
       exercise_models
       PATHS.each { |path| WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {}) }
       exercise_cable
+      exercise_storage
       nil
     end
+  end
+
+  def self.exercise_storage
+    form = "--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.gif\"\r\nContent-Type: image/gif\r\n\r\nGIF89a\r\n--x--\r\n"
+    headers = { "content-type" => "multipart/form-data; boundary=x", "content-length" => form.bytesize.to_s }
+    env = WorkerBridge.rack_env({ "method" => "POST", "url" => "http://localhost/", "headers" => headers }, input: form)
+    upload = ActionDispatch::Request.new(env).POST.fetch("f")
+    blob = ActiveStorage::Blob.create_and_upload!(io: upload.open, filename: upload.original_filename)
+    path = Rails.application.routes.url_helpers.rails_storage_proxy_path(blob, only_path: true)
+    status = WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {})[:status]
+    raise "storage warm-up got #{status}" unless status == 200
+    blob.purge
   end
 
   def self.exercise_cable

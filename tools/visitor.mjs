@@ -1,4 +1,12 @@
 // A site visitor with a cookie jar, for tools/app-check.mjs and tools/browser-check.mjs.
+// A File among the fields makes the form multipart, as in a browser.
+function encode(fields) {
+  if (!Object.values(fields).some((value) => value instanceof File)) return new URLSearchParams(fields);
+  const form = new FormData();
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  return form;
+}
+
 export function visitor(base) {
   const cookies = new Map();
 
@@ -6,7 +14,7 @@ export function visitor(base) {
 
   async function send(path, form) {
     const headers = { cookie: cookie() };
-    const init = form ? { method: "POST", body: new URLSearchParams(form) } : {};
+    const init = form ? { method: "POST", body: encode(form) } : {};
     const res = await fetch(base + path, { ...init, headers, redirect: "manual" });
     for (const line of res.headers.getSetCookie()) {
       const [, name, value] = line.match(/^([^=]+)=([^;]*)/);

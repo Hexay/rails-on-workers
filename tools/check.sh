@@ -16,6 +16,7 @@ npm run -s verify -- /up /posts / > "$OUT/verify" 2>&1 & PIDS[verify]=$!
 node --no-warnings tools/snapshot/recovery.mjs build/image/snapshot.wasm > "$OUT/recovery" 2>&1 & PIDS[recovery]=$!
 node --no-warnings tools/snapshot/jobcheck.mjs build/image/snapshot.wasm > "$OUT/jobs" 2>&1 & PIDS[jobs]=$!
 node --no-warnings tools/snapshot/cachecheck.mjs build/image/snapshot.wasm > "$OUT/cache" 2>&1 & PIDS[cache]=$!
+node --no-warnings tools/snapshot/storagecheck.mjs build/image/snapshot.wasm > "$OUT/storage" 2>&1 & PIDS[storage]=$!
 workerd > "$OUT/workerd" 2>&1 & PIDS[workerd]=$!
 
 FAILED=0

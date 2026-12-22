@@ -1,5 +1,6 @@
 <% content_for :title, @post.title %>
 <h1><%= @post.title %></h1>
+<% if @post.image.attached? %><p><%= image_tag @post.image, alt: "", style: "max-width: 100%" %></p><% end %>
 <div class="body"><%= markdown @post.body %></div>
 <p>
   By <%= @post.user&.display_name || "anonymous" %> on <%= @post.created_at.to_fs(:long) %>

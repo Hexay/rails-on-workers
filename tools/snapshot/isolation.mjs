@@ -17,6 +17,8 @@ const DERIVED = {
   "signed id verifier": 'ActiveRecord.message_verifiers["active_record/signed_id"].generate("v")',
   "token verifier": 'ActiveRecord::Base.generated_token_verifier.generate("v")',
   "signed global id verifier": 'SignedGlobalID.verifier.generate("v")',
+  "stored file verifier": 'ActiveStorage.verifier.generate("v")',
+  "stored file id verifier": 'ActiveStorage::Blob.signed_id_verifier.generate("v")',
   "turbo stream verifier": 'Turbo.signed_stream_verifier.generate("v")',
 };
 

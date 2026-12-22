@@ -8,6 +8,10 @@
     <% end %>
     <p><%= form.label :title %> <%= form.text_field :title %></p>
     <p><%= form.label :body, "Body (Markdown)" %> <%= form.textarea :body, rows: 4 %></p>
+    <p>
+      <%= form.label :image, "Image (up to #{number_to_human_size(ImageUpload::MAX_BYTES)})" %>
+      <%= form.file_field :image, accept: ImageUpload::TYPES.join(","), data: { max_bytes: ImageUpload::MAX_BYTES } %>
+    </p>
     <%= form.submit %>
   <% end %>
 <% else %>

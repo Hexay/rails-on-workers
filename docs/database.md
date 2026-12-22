@@ -47,7 +47,7 @@ starts (`prepareDatabase` in `src/durable_db.mjs`):
 - a database missing some of the versions is migrated by Rails before the first request is served. If a
   migration fails, that migration rolls back, requests return 500, and the next request tries again.
 
-Tables named `durable_*` belong to this runtime, not the app: the job queue and `Rails.cache`. The cache store
+Tables named `durable_*` belong to this runtime, not the app: the job queue, uploaded files and `Rails.cache`. The cache store
 (`ruby/active_support/cache/durable_cache_store.rb`) keeps entries, and therefore `rate_limit` counts, when the
 isolate is replaced. Every cache write is a database write and counts towards the plan's daily limit.
 

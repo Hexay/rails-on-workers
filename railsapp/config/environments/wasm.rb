@@ -36,7 +36,13 @@ Rails.application.configure do
   end
 
   if config.respond_to?(:active_storage)
-    config.active_storage.variant_processor = :null
+    config.active_storage.service = :durable
+    # one stable, cacheable URL per file instead of redirects to an expiring one
+    config.active_storage.resolve_model_to_route = :rails_storage_proxy
+    # these run native programs
+    config.active_storage.variant_processor = :disabled
+    config.active_storage.analyzers = []
+    config.active_storage.previewers = []
   end
 
   # Build-time placeholder; the Worker's SECRET_KEY_BASE replaces it before the first request.

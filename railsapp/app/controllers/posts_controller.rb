@@ -12,7 +12,7 @@ class PostsController < ApplicationController
   end
 
   def create
-    @post = Current.user.posts.new(params.expect(post: %i[title body]))
+    @post = Current.user.posts.new(post_params)
     if @post.save
       redirect_to posts_path, notice: "Post created."
     else
@@ -27,6 +27,13 @@ class PostsController < ApplicationController
   end
 
   private
+    # A string would be taken as the signed id of a stored file, which anyone can read from an image's URL.
+    def post_params
+      params.expect(post: %i[title body image]).tap do |fields|
+        fields.delete(:image) unless fields[:image].is_a?(ActionDispatch::Http::UploadedFile)
+      end
+    end
+
     def load_posts
       @pagy, @posts = pagy(Post.includes(:user).order(created_at: :desc, id: :desc), limit: 10)
     end

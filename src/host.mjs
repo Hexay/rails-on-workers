@@ -21,15 +21,13 @@ class HostCall extends File {
   }
 }
 
-function toBase64(bytes) {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-
+const asBytes = (v) => {
+  if (v instanceof ArrayBuffer) return new Uint8Array(v);
+  return ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength) : null;
+};
 const encodeValue = (v) => {
-  if (v instanceof ArrayBuffer) return { $blob: toBase64(new Uint8Array(v)) };
-  if (ArrayBuffer.isView(v)) return { $blob: toBase64(new Uint8Array(v.buffer, v.byteOffset, v.byteLength)) };
+  const bytes = asBytes(v);
+  if (bytes) return { $blob: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64") };
   return typeof v === "bigint" ? Number(v) : v;
 };
 
@@ -45,6 +43,23 @@ export function createHost() {
     } catch (e) {
       return JSON.stringify({ error: String(e.message ?? e) });
     }
+  };
+  // Whole files travel through `blob` as raw bytes, since base64 in JSON would cost several more copies in Ruby.
+  // The Ruby side is ruby/active_storage/service/durable_service.rb.
+  const storeFile = (key) => {
+    try {
+      host.db.exec("INSERT OR REPLACE INTO durable_files (key, data) VALUES (?, ?)", [key, blob.data]);
+      return JSON.stringify({});
+    } catch (e) {
+      return JSON.stringify({ error: String(e.message ?? e) });
+    } finally {
+      blob.data = new Uint8Array();
+    }
+  };
+  const loadFile = (key) => {
+    const row = host.db.exec("SELECT data FROM durable_files WHERE key = ?", [key]).rows[0];
+    blob.data = row ? asBytes(row[0]) : new Uint8Array();
+    return JSON.stringify({ found: !!row });
   };
   // the Ruby side is ruby/host_kdf.rb
   const pbkdf2 = (payload) => {
@@ -62,12 +77,13 @@ export function createHost() {
     host.broadcast(stream, message);
     return "";
   };
-  const input = new File([]);
+  const [input, blob] = [new File([]), new File([])];
   const [request, requestBody, responseBody, message] = [new File([]), new File([]), new File([]), new File([])];
   host.directory = new Directory(new Map([
     ["in", input], ["sql", new HostCall(input, sql)], ["pbkdf2", new HostCall(input, pbkdf2)],
     ["enqueue", new HostCall(input, enqueue)], ["broadcast", new HostCall(input, broadcast)],
-    ["request", request], ["request_body", requestBody], ["response_body", responseBody], ["message", message],
+    ["blob", blob], ["store_file", new HostCall(input, storeFile)], ["load_file", new HostCall(input, loadFile)],
+    ["request", request],["request_body", requestBody], ["response_body", responseBody], ["message", message],
   ]));
   // gotcha: never pass per-request data as vm.eval source; ruby.wasm does not free it
   host.setRequest = (value, body = new Uint8Array()) => {
