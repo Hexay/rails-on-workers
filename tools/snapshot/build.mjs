@@ -1,7 +1,7 @@
-// Boot Rails once in Node, then bake the VM's memory and globals into a new module.
+// Boot Rails once in Node, then bake the VM's globals into a new module and save its memory as a compressed image.
 // usage: node tools/snapshot/build.mjs bare-ruby.wasm fs-root rails-app-dir boot.rb out.wasm
-// Also writes out.lazyfs.{bin,json} (files the Worker may still read), out.meta.json (schema, bridge handle),
-// and the static files for the router Worker in ../public.
+// Also writes out.memory.bin (the image), out.lazyfs.{bin,json} (files the Worker may still read),
+// out.meta.json (schema, bridge handle, image index), and the static files for the router Worker in ../public.
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { Directory, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
@@ -10,6 +10,7 @@ import { prepareInternalTables } from "../../src/durable_db.mjs";
 import { createHost, drive } from "../../src/host.mjs";
 import { loadTree } from "./hostfs.mjs";
 import { packLazyFiles } from "./lazyfs.mjs";
+import { packMemory } from "./memory_image.mjs";
 import { nodeDb } from "./nodesql.mjs";
 import { writePublicDir } from "./publicdir.mjs";
 import { clearFreeChunks } from "./dlmalloc.mjs";
@@ -52,7 +53,6 @@ writeFileSync(sibling("lazyfs.json"), JSON.stringify(lazy.index));
 const published = writePublicDir(tree.get("rails").contents.get("public"), resolve(out, "../../public"));
 console.log(`public: ${published.length} files, ${published.filter((p) => p.startsWith("assets/")).length} compiled assets`);
 const schema = host.db.dumpSchema();
-writeFileSync(sibling("meta.json"), JSON.stringify({ bridgeHandle: bridge.inner._wasm_val, schema }));
 console.log(`lazy fs: ${Object.keys(lazy.index).length} files, ${mib(lazy.bytes)} MiB packed to ${mib(lazy.blob.length)}; schema: ${schema.statements.length} statements`);
 
 const globals = new Map();
@@ -62,9 +62,12 @@ for (const g of listGlobals(parseSections(original)).filter((g) => g.mutable)) {
 const memory = Buffer.from(instance.exports.memory.buffer);
 const cleared = clearFreeChunks(memory, initialMemoryBytes(parseSections(original)));
 console.log(`cleared ${mib(cleared)} MiB of free heap`);
-const baked = bakeSnapshot(original, memory, globals);
-writeFileSync(out, baked.wasm);
+const wasm = bakeSnapshot(original, memory, globals);
+const image = packMemory(memory);
+writeFileSync(out, wasm);
+writeFileSync(sibling("memory.bin"), image.blob);
+writeFileSync(sibling("meta.json"), JSON.stringify({ bridgeHandle: bridge.inner._wasm_val, schema, memory: image.index }));
 console.log(
-  `memory ${mib(memory.length)} MiB, non-zero ${mib(baked.dataBytes)} MiB in ${baked.segments} segments, ` +
-    `${globals.size} globals, module ${mib(original.length)} -> ${mib(baked.wasm.length)} MiB`,
+  `memory ${mib(memory.length)} MiB packed to ${mib(image.blob.length)} in ${image.index.length} windows, ` +
+    `${globals.size} globals, module ${mib(original.length)} -> ${mib(wasm.length)} MiB`,
 );

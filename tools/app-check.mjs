@@ -14,7 +14,7 @@ const check = (name, got, want) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${String(got).slice(0, 200)}${ok ? "" : ` (want ${want})`}`);
 };
 
-const { send, submit } = visitor(base);
+const { send, submit, cookie } = visitor(base);
 
 check("no CSRF token", (await send("/session", { email_address: email, password })).status, 422);
 const pageToken = (await send("/session/new")).html.match(/name="csrf-token" content="([^"]*)"/)?.[1];
@@ -47,6 +47,18 @@ check("comment", (await submit(path, `${path}/comments`, { "comment[body]": "a *
 check("comment is shown and counted", /1 comment</.test((await send(path)).html) && (await send(path)).html.includes("<em>comment</em>"), true);
 check("reader sees the comment live", !!(await reader.wait((m) => /action="append" target="comments".*<em>comment<\/em>/s.test(m.message))), true);
 check("reader sees the count live", !!(await reader.wait((m) => /target="comments_count".*1 comment</s.test(m.message))), true);
+
+const otherDevice = visitor(base);
+await otherDevice.submit("/session/new", "/session", { email_address: email, password });
+const [mine, other] = await Promise.all([cookie(), otherDevice.cookie()].map((jar) => connect(base, { cookie: jar })));
+await Promise.all([mine, other].map((socket) => socket.wait((m) => m.type === "welcome")));
+const disconnected = (m) => m.type === "disconnect";
+await submit("/posts", "/session");
+const notice = await mine.wait(disconnected);
+check("sign-out disconnects its socket", `${notice?.reason} ${notice?.reconnect}`, "remote true");
+check("another device stays connected", await other.wait(disconnected, 1000), undefined);
+check("a visitor stays connected", await reader.wait(disconnected, 1), undefined);
+check("sign in again", (await submit("/session/new", "/session", { email_address: email, password })).status, 302);
 reader.close();
 
 let counted = false;
@@ -59,5 +71,6 @@ check("background job counted the words", counted, true);
 check("delete post", (await submit("/posts", path)).status, 303);
 check("deleted post", (await send(path)).status, 404);
 check("delete account", (await submit("/posts", "/registration")).status, 303);
+check("deleting the account disconnects its other device", (await other.wait(disconnected))?.type, "disconnect");
 check("deleted account cannot sign in", (await submit("/session/new", "/session", { email_address: email, password })).location, "/session/new");
 process.exit(failures ? 1 : 0);

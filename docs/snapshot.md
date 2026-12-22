@@ -32,9 +32,11 @@ build time, because looking it up with `vm.eval` would compile the Ruby parser. 
 
 ## Bundle size
 
-The memory image is most of the bundle. Dropping Bundler or framework test classes after boot was tried
-and saves nothing measurable. If an app nears the 64 MiB cap, the unused lever is shipping the image
-compressed and inflating it at startup: about 41 MiB becomes 14 MiB for roughly 110 ms of CPU in Node.
+The cap is 64 MiB uncompressed, so the memory image ships as a zstd file and is unpacked in global scope
+(`src/memory_image.mjs`). On 2026-12-22 that took the bundle from 58 to 26 MiB. Reported startup time rose from
+114–243 ms to 255–379 ms, against a limit of 1 s, and cold requests took about as long as before.
+
+Dropping Bundler or framework test classes after boot was tried and saves nothing measurable.
 
 ## Crashes
 

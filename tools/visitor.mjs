@@ -2,8 +2,10 @@
 export function visitor(base) {
   const cookies = new Map();
 
+  const cookie = () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+
   async function send(path, form) {
-    const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join("; ") };
+    const headers = { cookie: cookie() };
     const init = form ? { method: "POST", body: new URLSearchParams(form) } : {};
     const res = await fetch(base + path, { ...init, headers, redirect: "manual" });
     for (const line of res.headers.getSetCookie()) {
@@ -24,7 +26,7 @@ export function visitor(base) {
     return send(action, { ...Object.fromEntries(hidden), ...fields });
   }
 
-  return { send, submit };
+  return { send, submit, cookie };
 }
 
 export const accountForm = (email, password, confirmation = password) =>

@@ -1,10 +1,11 @@
 // Action Cable on hibernating Durable Object WebSockets. The Ruby side is ruby/durable_cable.rb; see docs/cable.md.
-// Each socket carries its own state as its attachment: {request, subscriptions: {identifier: [stream]}}.
+// Each socket carries its own state as its attachment: {request, internal, subscriptions: {identifier: [stream]}},
+// where `internal` is the stream on which Rails tells it to disconnect, or null.
 const PROTOCOL = "actioncable-v1-json";
 // what `connect` and request logging can need; the attachment is limited to 16 KiB
 const KEPT_HEADERS = ["cookie", "host", "origin", "user-agent", "cf-connecting-ip"];
 
-// `run(event)` executes one event in Ruby and returns {transmit, closed, subscriptions}.
+// `run(event)` executes one event in Ruby and returns {transmit, closed, internal, subscriptions}.
 export class Cable {
   constructor(ctx, run) {
     this.ctx = ctx;
@@ -41,15 +42,23 @@ export class Cable {
   // Called by Ruby in the middle of its work, so it must only touch sockets.
   broadcast(stream, message) {
     for (const ws of this.ctx.getWebSockets()) {
-      for (const [identifier, streams] of Object.entries(ws.deserializeAttachment()?.subscriptions ?? {})) {
+      const { internal, subscriptions } = ws.deserializeAttachment() ?? {};
+      if (internal === stream) this.#disconnect(ws, JSON.parse(message));
+      for (const [identifier, streams] of Object.entries(subscriptions ?? {})) {
         if (streams.includes(stream)) this.#send(ws, JSON.stringify({ identifier, message: JSON.parse(message) }));
       }
     }
   }
 
-  #apply(ws, request, { transmit, closed, subscriptions }) {
+  // `disconnect` is the only message Rails sends to a connection's internal stream
+  #disconnect(ws, { reconnect = true }) {
+    this.#send(ws, JSON.stringify({ type: "disconnect", reason: "remote", reconnect }));
+    ws.close(1000);
+  }
+
+  #apply(ws, request, { transmit, closed, internal, subscriptions }) {
     try {
-      ws.serializeAttachment({ request, subscriptions });
+      ws.serializeAttachment({ request, internal, subscriptions });
     } catch (e) {
       console.error("cable state is too large", String(e));
       ws.close(1009, "too much state");

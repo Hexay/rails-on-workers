@@ -69,7 +69,8 @@ try {
   await sleep(QUIET_MS);
   await submit(path, `${path}/comments`, { "comment[body]": "live *two*" });
   check("comment appears after a quiet spell", await browser.until('document.querySelectorAll("#comments em").length === 2'), true);
-  check("count is updated", await browser.evaluate('document.querySelector("#comments_count").textContent'), "2 comments");
+  // it arrives as a separate message after the comment
+  check("count is updated", await browser.until('document.querySelector("#comments_count").textContent === "2 comments"'), true);
   check("page was not reloaded", await browser.evaluate("window.sameDocument"), true);
   check("sockets opened", browser.events.filter((e) => e.method === "Network.webSocketCreated").length, 1);
   const errors = browser.events.filter((e) => e.method === "Runtime.exceptionThrown").map((e) => e.params.exceptionDetails.exception?.description);

@@ -1,4 +1,4 @@
-// Minimal wasm binary reader/writer: just enough to export globals and to bake a memory+globals snapshot.
+// Minimal wasm binary reader/writer: just enough to export globals and to bake a snapshot's globals.
 
 export const SEC = { custom: 0, import: 2, memory: 5, global: 6, export: 7, start: 8, data: 11, dataCount: 12 };
 
@@ -152,25 +152,7 @@ function assertAllDataActive(sections) {
   }
 }
 
-// Non-zero runs of `memory` as [start, end) pairs, merging runs separated by fewer than `gap` zero bytes.
-export function nonZeroRuns(memory, gap) {
-  const words = new BigUint64Array(memory.buffer, memory.byteOffset, memory.byteLength >> 3);
-  const runs = [];
-  let start = -1, lastNonZero = -1;
-  for (let i = 0; i < words.length; i++) {
-    if (words[i] === 0n) continue;
-    const at = i * 8;
-    if (start >= 0 && at - lastNonZero > gap) { runs.push([start, lastNonZero + 8]); start = -1; }
-    if (start < 0) start = at;
-    lastNonZero = at;
-  }
-  if (start >= 0) runs.push([start, lastNonZero + 8]);
-  return runs;
-}
-
-const MAX_SEGMENTS = 90000; // V8 rejects modules with more than 100,000
-
-// Bake captured memory and mutable-global values into `buf` so instantiation alone restores the state.
+// Bake mutable-global values into `buf` and size its memory for `memory`, whose content ships separately; see memory_image.mjs
 export function bakeSnapshot(buf, memory, globalValues) {
   const sections = parseSections(buf);
   if (find(sections, SEC.start)) throw new Error("start section present");
@@ -185,17 +167,9 @@ export function bakeSnapshot(buf, memory, globalValues) {
 
   find(sections, SEC.global).body = globalSection(sections, globalValues);
 
-  let gap = 32, runs;
-  do { runs = nonZeroRuns(memory, gap); gap *= 4; } while (runs.length > MAX_SEGMENTS);
-  const parts = [uleb(runs.length)];
-  let dataBytes = 0;
-  for (const [start, end] of runs) {
-    parts.push(Buffer.from([0x00, 0x41]), sleb(start | 0), Buffer.from([0x0b]), uleb(end - start), memory.subarray(start, end));
-    dataBytes += end - start;
-  }
-  find(sections, SEC.data).body = Buffer.concat(parts);
+  find(sections, SEC.data).body = uleb(0);
   const dc = find(sections, SEC.dataCount);
-  if (dc) dc.body = uleb(runs.length);
+  if (dc) dc.body = uleb(0);
 
-  return { wasm: assemble(buf, sections), segments: runs.length, dataBytes, pages };
+  return assemble(buf, sections);
 }

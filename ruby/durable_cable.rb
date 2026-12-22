@@ -41,13 +41,18 @@ module DurableCable
   ActionCable::Channel::Base.prepend(NamedStreams)
 
   # event: {event: "open" | "message" | "close", request:, subscriptions: {identifier => [stream]}, data:}
-  # Returns {transmit: [text], closed:, subscriptions:}
+  # Returns {transmit: [text], closed:, internal:, subscriptions:}
   def self.handle(event)
     socket = Socket.new
     connection = ActionCable.server.config.connection_class.call.new(Server, WorkerBridge.rack_env(event["request"]))
     connection.instance_variable_set(:@websocket, socket)
     Rails.application.executor.wrap { dispatch(connection, socket, event) }
-    { transmit: socket.sent, closed: socket.closed?, subscriptions: dump(connection) }
+    { transmit: socket.sent, closed: socket.closed?, internal: internal_stream(connection), subscriptions: dump(connection) }
+  end
+
+  # Where ActionCable.server.remote_connections sends a disconnect; nil for a connection without an identity.
+  def self.internal_stream(connection)
+    connection.send(:internal_channel) if connection.connection_identifier.present?
   end
 
   def self.dispatch(connection, socket, event)

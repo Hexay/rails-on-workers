@@ -7,9 +7,9 @@ Real Ruby on Rails (CRuby compiled to WebAssembly) running inside a Cloudflare W
 1. **Image** (`tools/image/`): `wasmify-rails`/`rbwasm` cross-compile Ruby 3.4 with the app's gems. Runs
    in Docker on the build box. Outputs the interpreter and the gem/stdlib file tree under `build/`.
 2. **Snapshot** (`tools/snapshot/`): boots the Rails app once in Node, runs migrations and warm-up
-   requests, then bakes the VM's linear memory and globals into a new wasm module. Loaded gem files exist
-   only at this stage; unloaded ones ship as a small pack of lazily read files.
-3. **App Worker** (`src/worker.mjs`): instantiates the snapshot in global scope, which restores an
+   requests, then bakes the VM's globals into a new wasm module and compresses its memory into an image.
+   Loaded gem files exist only at this stage; unloaded ones ship as a small pack of lazily read files.
+3. **App Worker** (`src/worker.mjs`): instantiates the module and unpacks the image in global scope, which restores an
    already-booted Rails without running any Ruby. Requests are served by a Durable Object that hosts the
    VM and its SQLite database. See `docs/database.md`.
 4. **Router Worker** (`src/router.mjs`): the public entry point. It is separate so that new edge isolates

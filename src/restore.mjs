@@ -2,12 +2,13 @@ import { File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shi
 import { RbAbiValue } from "@ruby/wasm-wasi/dist/bindgen/legacy/rb-abi-guest";
 import { RbValue, RubyVM } from "@ruby/wasm-wasi/dist/vm";
 import { createHost, drive } from "./host.mjs";
+import { unpackMemory } from "./memory_image.mjs";
 
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
-// ran at build time and their effects are baked into the module's memory and globals.
+// ran at build time and their effects are in `memory` ({index, blob}, see memory_image.mjs) and the module's globals.
 // Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, configure, migrate, call, perform, cable};
 // `configure` must run once, outside global scope, before `call`.
-export function restoreRuby(module, { bridgeHandle, files, print = console.log }) {
+export function restoreRuby(module, { memory, bridgeHandle, files, print = console.log }) {
   const decoder = new TextDecoder();
   const stdio = () => {
     const file = new OpenFile(new File([]));
@@ -22,6 +23,7 @@ export function restoreRuby(module, { bridgeHandle, files, print = console.log }
   const imports = { wasi_snapshot_preview1: wasi.wasiImport };
   vm.addToImports(imports);
   const instance = new WebAssembly.Instance(module, imports);
+  unpackMemory(memory, instance.exports.memory);
   wasi.inst = instance;
   vm.instance = instance;
   vm.guest.instance = instance;

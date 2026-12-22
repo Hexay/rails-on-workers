@@ -2,8 +2,8 @@
 const PROTOCOL = "actioncable-v1-json";
 
 // Resolves to a client, or to null if the server refuses the socket.
-export function connect(base, { origin = new URL(base).origin } = {}) {
-  const ws = new WebSocket(`${base.replace(/^http/, "ws")}/cable`, { protocols: [PROTOCOL], headers: { origin } });
+export function connect(base, { origin = new URL(base).origin, cookie = "" } = {}) {
+  const ws = new WebSocket(`${base.replace(/^http/, "ws")}/cable`, { protocols: [PROTOCOL], headers: { origin, cookie } });
   const received = [];
   const waiting = [];
   ws.onmessage = ({ data }) => {
