@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build an app kept in its own repository. apps/<name>/ has `upstream` (URL and commit), a Gemfile, and `config/`,
-# whose files are laid over the app's. The Ruby image must exist: APP=apps/<name> tools/image/remote.sh start|wait|fetch
+# whose files are laid over the app's. The Ruby image must exist: APP=apps/<name> tools/image/build.sh. See docs/apps.md
 # usage: tools/app.sh <name> snapshot | dev | deploy
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

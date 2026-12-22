@@ -33,6 +33,16 @@ module WorkerEnvironment
   def self.apply_cable(config)
     config.action_cable.cable = { "adapter" => "durable" }
     config.action_cable.mount_path = nil
+    config.assets.paths << "/worker_runtime/javascript" if config.respond_to?(:assets)
+    config.after_initialize { |app| apply_cable_client(app.importmap) if app.respond_to?(:importmap) }
+  end
+
+  # Loads the app's own entry point, then changes how its cable client pings.
+  def self.apply_cable_client(importmap)
+    entry = importmap.packages["application"]
+    return unless entry && importmap.packages.key?("@hotwired/turbo-rails")
+    importmap.pin "durable_cable/application", to: entry.path
+    importmap.pin "application", to: "durable_cable.js"
   end
 
   def self.apply_storage(config)

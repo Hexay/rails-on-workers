@@ -7,7 +7,8 @@ the app's own tables, so no R2 bucket is needed.
   virtual file `/__host/blob`, not as base64 in JSON, which cost enough extra copies in Ruby to exceed 128 MB.
 - `ruby/durable_storage.rb` keeps an uploaded file in memory instead of a `Tempfile`, and runs streaming controllers
   without their thread, the way Rails' own controller tests do. A streamed response is therefore sent whole at its end.
-- Files are served by Rails' proxy controller at a stable URL that browsers may cache for good.
+- Both kinds of Rails URL work. The demo uses the proxy controller, whose stable URLs browsers may cache for good.
+  Redirect URLs lead to Rails' disk controller, so an app's access checks there apply. It also answers byte ranges.
 - Deleting is a background job, see `docs/jobs.md`.
 
 ## Limits
@@ -20,14 +21,13 @@ the app's own tables, so no R2 bucket is needed.
 | Storage on the Free plan | 5 GB per account; Cloudflare's pages disagree on whether one object may hold 1 or 10 GB | |
 
 Memory is what keeps the body limit low: Ruby's memory never shrinks, and one upload is copied several times.
-`collect_bulk` in `src/boot.rb` runs a GC after bulky requests, because Ruby counts objects rather than bytes. With it,
-memory levels off below 80 MiB. `tools/snapshot/storagecheck.mjs` checks that, and `tools/upload-stress.mjs URL`
+`collect_bulk` in `src/boot.rb` runs a GC after bulky requests and stored files, because Ruby counts objects rather than
+bytes. With it, the demo's memory levels off below 80 MiB. `tools/snapshot/storagecheck.mjs` checks that, and `tools/upload-stress.mjs URL`
 tries it on a real deployment.
 
 ## Differences from Rails
 
 - Direct uploads are off. Rails leaves that endpoint open to everyone, and each call stores a row.
-- `rails_storage_redirect` URLs do not work, because the service has no URLs of its own.
 - No variants, previews or image dimensions: those run native programs. The demo app's page redraws a photo before
   sending it (`railsapp/app/javascript/shrink_image.js`), which fits it under the limit and drops metadata such as
   the location. The server does not check for metadata, so GIFs and uploads made without the page's script keep theirs.

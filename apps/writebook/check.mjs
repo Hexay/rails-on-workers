@@ -45,6 +45,9 @@ const coverHop = await admin.send(cover);
 const coverFile = await admin.send(coverHop.location);
 check("the cover survives storage", Buffer.compare(coverFile.bytes, png), 0);
 check("the cover's type", coverFile.headers.get("content-type"), "image/png");
+const range = async (bytes) => { const part = await admin.send(coverHop.location, undefined, { headers: { range: `bytes=${bytes}` } }); return `${part.status} ${part.html}`; };
+check("part of the cover", await range("1-3"), "206 PNG");
+check("a part past its end", await range("5000-"), "416 ");
 
 const body = `# Hedgehogs\n\nRunning **quickly** at dusk.\n\n\`\`\`ruby\nputs 1\n\`\`\`\n\n<script>alert(1)</script><img src=x onerror="alert(2)"><a href="javascript:alert(3)">link</a><div data-controller="evil">box</div>\n`;
 check("write a page", (await admin.script("POST", `/books/${book}/pages`, { "leaf[title]": "Animals", "page[body]": body })).status, 200);

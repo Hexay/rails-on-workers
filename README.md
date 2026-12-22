@@ -1,64 +1,95 @@
 # rails-on-workers
 
-Real Ruby on Rails (CRuby compiled to WebAssembly) running inside a Cloudflare Worker, on the Free plan.
+Ruby on Rails running inside a Cloudflare Worker, on the Free plan. It is real Rails on real CRuby, compiled to
+WebAssembly. There are no containers and no server behind it.
+
+Rails takes far longer to boot than a Worker may spend starting. So Rails is booted once, at build time, and the
+memory of the running process is saved. The Worker starts from that saved memory and answers its first request with
+a Rails that is already up.
+
+This is an experiment. It works, but read the [limits](#limits) before relying on it.
+
+## What runs on it
+
+- **A demo app** (`railsapp/`, Rails 8.1): accounts, posts with photos, comments that appear live, background jobs.
+- **[Writebook](https://github.com/basecamp/writebook)** (`apps/writebook/`, Rails 8.2 from the main branch): an
+  existing app from 37signals, built from its own repository. Its code is unchanged; a few config files are laid over it.
+
+Of Writebook's own tests, 556 pass inside this runtime and none fail unexpectedly. Another 9 cannot pass here, each
+[listed with its reason](apps/writebook/unsupported_tests.json): they need threads, a second process, image resizing
+or direct uploads. Its system tests and one file that tests libvips are not run.
 
 ## How it works
 
-1. **Image** (`tools/image/`): `wasmify-rails`/`rbwasm` cross-compile Ruby 3.4 with the app's gems. Runs
-   in Docker on the build box. Outputs the interpreter and the gem/stdlib file tree under `build/`.
-2. **Snapshot** (`tools/snapshot/`): boots the Rails app once in Node, runs migrations and warm-up
-   requests, then bakes the VM's globals into a new wasm module and compresses its memory into an image.
-   Loaded gem files exist only at this stage; unloaded ones ship as a small pack of lazily read files.
-3. **App Worker** (`src/worker.mjs`): instantiates the module and unpacks the image in global scope, which restores an
-   already-booted Rails without running any Ruby. Requests are served by a Durable Object that hosts the
-   VM and its SQLite database. See `docs/database.md`.
-4. **Router Worker** (`src/router.mjs`): the public entry point. It is separate so that new edge isolates
-   load a few hundred bytes instead of the whole snapshot. It also serves `public/` and the compiled
-   assets as Workers static assets (`build/public`, written by the snapshot build), without running Rails.
+1. **Ruby image** (`tools/image/`): Ruby 3.4 and the app's gems are cross-compiled to WebAssembly in Docker, using
+   [ruby.wasm](https://github.com/ruby/ruby.wasm) and [wasmify-rails](https://github.com/palkan/wasmify-rails).
+   See [image](docs/image.md).
+2. **Snapshot** (`tools/snapshot/`): Node boots the app, runs its migrations and visits some pages. The memory of
+   that process is then compressed into a file, and its globals are written into the WebAssembly module.
+3. **App Worker** (`src/worker.mjs`): unpacks the memory while the Worker starts, without running any Ruby. A Durable
+   Object hosts Rails together with its SQLite database.
+4. **Router Worker** (`src/router.mjs`): the public address. It is a few hundred bytes, serves the compiled assets
+   itself, and passes everything else to the Durable Object.
 
-See `docs/snapshot.md` for memory, CPU, secrets and randomness in a restored VM, `docs/jobs.md` for Active Job,
-`docs/cable.md` for live updates, and `docs/storage.md` for file uploads.
-The demo app in `railsapp/` has accounts, posts with images, and comments; its `Gemfile` decides which gems are in the image.
+| Rails | Here | More |
+|---|---|---|
+| Active Record | SQLite in the Durable Object, with real transactions | [database](docs/database.md) |
+| Active Job | A table in that database and a Durable Object alarm | [jobs](docs/jobs.md) |
+| Action Cable, Turbo Streams | WebSockets that let the object sleep | [cable](docs/cable.md) |
+| Active Storage | Rows in the same database, no R2 needed | [storage](docs/storage.md) |
+| `Rails.cache`, `rate_limit` | A table in the same database | [database](docs/database.md) |
+| `secret_key_base` | Put in place before the first request, never part of the snapshot | [snapshot](docs/snapshot.md) |
 
-## Setup
+## Try it
 
-The app Worker refuses to serve until it has a secret:
+You need Node 22, Docker, rsync, and a Cloudflare account to deploy. The checks also need Chromium. The first image
+build compiles Ruby and takes a while; later ones reuse it.
 
+    npm install
+    tools/image/build.sh      # the Ruby image; again only when gems change
+    npm run snapshot          # boot the demo app and save it
+    tools/smoke.sh            # request a page from it in a local Worker
+    npm run dev               # or keep it running at http://localhost:8787
+
+To deploy, log in with `npx wrangler login`, then run these. The app refuses to answer until it has a secret.
+
+    npm run deploy
     openssl rand -hex 64 | npx wrangler secret put SECRET_KEY_BASE
 
-Local runs read it from `.dev.vars`, which `tools/smoke.sh` creates.
+To run an app of your own, see [docs/apps.md](docs/apps.md).
+
+## Limits
+
+- **Memory.** A Worker gets 128 MB, and Ruby's memory never shrinks. The demo starts at about 60 MiB and Writebook at
+  92. After several uploads of almost 3 MB each, Writebook went past the limit and Cloudflare restarted it from the
+  snapshot. No upload was lost in that test, but a request running at that moment could be.
+- **One at a time.** All requests of an app go to one Durable Object, which handles them in turn.
+- **Cold starts.** The first request after a quiet period takes over half a second, nearly all of it Cloudflare
+  loading the Worker.
+- **Startup limit.** Cloudflare allows 1 second. Two Writebook deployments took 320 and 620 ms.
+- **Uploads** are limited to 3 MiB per request.
+- **No outgoing connections** from Ruby, so no `Net::HTTP`, and no Action Mailer.
+- **No threads and no other programs**, so no image variants. `Timeout.timeout` does not interrupt anything.
+- **Gems with native code** must compile for WebAssembly. Nokogiri, bcrypt and Redcarpet do.
+- **Keys in the snapshot.** A gem that keeps a key derived from `secret_key_base` would keep the one from build time,
+  which is in this repository. The build looks for such keys and stops if it finds one.
+- **Hash seed.** Ruby's is part of the snapshot, so it is the same in every copy.
+- **Deploys** replace two Workers one after the other, so for some seconds a page can name a script that is not there yet.
+- **Crashes.** A request that crashes Ruby returns 500 and is not retried. The next one gets a fresh copy.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `tools/image/remote.sh start` then `wait`, `fetch` | Rebuild the Ruby image on buildbox (gems, patches or stack size changed) |
-| `npm run snapshot` | Boot the app in `railsapp/` and write `build/image/snapshot.*` |
-| `npm run check` | All checks below in parallel: isolation, lazy files, crash recovery, jobs, cache, storage, and the app in local workerd |
-| `npm run verify -- /path 'POST:/path:form=body'` | Restore the snapshot in Node and serve requests |
-| `node tools/snapshot/soak.mjs build/image/snapshot.wasm 3000 /posts` | Latency, memory growth and leaked bytes per request |
-| `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
-| `tools/smoke.sh [cmd {}]` | Run in local workerd; `{}` is the base URL |
-| `node tools/app-check.mjs URL` | Sign up, post, comment, upload, background job; deletes the account it made |
-| `node tools/upload-stress.mjs URL [uploads]` | Whether a deployment's memory survives full-size uploads |
-| `node tools/browser-check.mjs URL` | Live updates and posting a photo, in headless Chromium |
-| `tools/cold-start.sh URL [samples]` | Redeploy repeatedly and time the first requests |
-| `npm run deploy` | Snapshot, check, then deploy both Workers |
+| `npm run check` | All checks of the demo in parallel, including a browser |
+| `tools/app.sh writebook snapshot`, `dev`, `deploy` | Build, run or deploy another app |
+| `tools/suite/run.sh writebook` | Run that app's own tests in the wasm Ruby |
+| `node tools/app-check.mjs URL` | Use a deployed demo from sign-up to deletion |
+| `node tools/upload-stress.mjs URL` | Whether a deployed demo's memory survives large uploads |
+| `tools/cold-start.sh URL` | Redeploy repeatedly and time the first requests |
 | `tools/tail-one.sh URL` | CPU time and outcome of one live request |
+| `npm run verify -- /path` | Restore the snapshot in Node and request a page |
+| `node tools/snapshot/soak.mjs build/image/snapshot.wasm 3000 /posts` | Latency and memory growth over many requests |
+| `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
 
-After an image fetch, make the interpreter the snapshot starts from:
-`node tools/strip.mjs build/image/ruby-unpacked.wasm build/image/ruby-bare.wasm`. If gems changed, also
-refresh the file tree: `node tools/extract-vfs.mjs build/image/app.wasm build/fs`.
-
-## Known limits
-
-- Ruby files the snapshot did not load are read from a compressed pack on first use, which costs CPU in
-  that request. A few development gems and standard libraries are left out (`tools/snapshot/lazyfs.mjs`).
-- Ruby's hash seed is frozen into the snapshot, so it is the same in every isolate.
-- A gem or initializer that derives its own key from `secret_key_base` at boot keeps the build-time placeholder,
-  which is a security hole. Add it to `install_gem_secrets` in `src/boot.rb` and to `isolation.mjs`.
-- No threads, outgoing sockets or Action Mailer. Action Cable and Active Storage have limits, see their docs.
-- The two Workers deploy one after the other, so for some seconds a page can name a script that is not there yet.
-- The first request after an idle period or deploy takes over half a second, nearly all of it Cloudflare loading
-  and starting the Worker rather than Ruby. Measure with `tools/cold-start.sh`.
-- A request that crashes the VM returns 500 and is not retried; the next one gets a fresh VM.
+`research/` has the notes on ruby.wasm and Workers that the design is based on.

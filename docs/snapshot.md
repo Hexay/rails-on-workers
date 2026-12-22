@@ -7,6 +7,11 @@ request. `WorkerBridge.configure` in `src/boot.rb` reseeds Ruby's and OpenSSL's 
 `SECRET_KEY_BASE`, dropping each value Rails memoized from the placeholder. Requests are refused until it
 has run. `tools/snapshot/isolation.mjs` checks all of this by restoring several isolates side by side.
 
+`ruby/placeholder_keys.rb` guards the keys that this runtime does not know about. It records every key derived while
+the snapshot is built, swaps the secret, and then searches everything reachable in the VM for those keys. The build
+stops if one is left. It searches strings, so it cannot see a key that a gem keeps in another form, such as inside
+native memory. An app clears its own keys with `WorkerBridge.on_secret`, see [apps.md](apps.md).
+
 ## Memory
 
 An isolate gets 128 MB and wasm memory never shrinks, so reserved bytes matter as much as used ones.
@@ -17,6 +22,7 @@ Native Ruby reserves large sparse areas because untouched pages are free there; 
   memory, so an overflow traps instead of corrupting data.
 - `tools/snapshot/dlmalloc.mjs` zeroes freed heap blocks before baking, because `free` leaves their old
   contents behind and they would ship in the module.
+- Assets are compiled in a VM of their own (`tools/snapshot/build.mjs`), so their size does not end up in the snapshot.
 - Time zone definitions load on first use instead of being parsed into the heap.
 
 ## CPU

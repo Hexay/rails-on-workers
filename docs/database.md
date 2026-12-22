@@ -43,7 +43,7 @@ Migrations run at build time against an in-memory SQLite (`tools/snapshot/nodesq
 schema and its migration versions are written to `build/image/snapshot.meta.json`. When a Durable Object
 starts (`prepareDatabase` in `src/durable_db.mjs`):
 
-- an empty database gets the final schema directly, without running Ruby;
+- an empty database gets the final schema directly, with any rows the migrations inserted, without running Ruby;
 - a database missing some of the versions is migrated by Rails before the first request is served. If a
   migration fails, that migration rolls back, requests return 500, and the next request tries again.
 

@@ -19,8 +19,10 @@ affects all of them. The pages reconnect as visitors.
 ## Pings
 
 Rails normally pings each client every 3 seconds and clients reconnect after 6 seconds of silence. Here the client
-pings instead (`railsapp/app/javascript/application.js`), and the runtime answers without waking the object. An
-Action Cable client without that change would reconnect every few seconds.
+pings instead, and the runtime answers without waking the object. `ruby/javascript/durable_cable.js` makes that change
+in the browser. `WorkerEnvironment` adds it to the import map of any app that has `application` and
+`@hotwired/turbo-rails` in it. An app that bundles its JavaScript has to make the same change itself, or its pages
+reconnect every few seconds.
 
 ## Differences from Rails
 
