@@ -23,6 +23,7 @@ export async function bootVm(module, { fsRoot, appDir, bootFile, publicDir, moun
   tree.set("worker_runtime", new Directory(loadTree(resolve(import.meta.dirname, "../../ruby"))));
   for (const [name, directory] of Object.entries(mounts)) tree.set(name, directory);
   tree.set("__host", host.directory);
+  tree.set("tmp", new Directory(new Map()));
   // fd layout must match src/restore.mjs
   const wasi = new WASI([], ["RAILS_ENV=wasm"], [new OpenFile(new File([])), stdio, stdio, new PreopenDirectory("/", tree)], { debug: false });
   const { vm, instance } = await RubyVM.instantiateModule({ module, wasip1: wasi });

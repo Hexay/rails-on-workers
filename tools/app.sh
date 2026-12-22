@@ -18,6 +18,7 @@ snapshot() {
   git -C "$repo" archive "$COMMIT" app config db lib public vendor config.ru Rakefile | tar x -C "$tree"
   cp -r "$APP/config" "$tree/"
   cp "$APP/Gemfile" "$tree/"
+  echo "$COMMIT" > "$tree/REVISION"
   (cd "$ROOT" && node --no-warnings tools/snapshot/build.mjs "$BUILD/image/ruby-bare.wasm" "$BUILD/fs" "$tree" src/boot.rb \
     "$BUILD/image/snapshot.wasm")
 }

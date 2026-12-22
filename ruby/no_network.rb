@@ -1,5 +1,4 @@
 require "socket"
-require "openssl"
 
 # Ruby cannot open connections in a Worker. wasmify-rails' stub of `socket` lacks constants that libraries refer to and
 # raises NotImplementedError, which `rescue => error` does not catch. This makes it behave like a machine without network.
@@ -24,6 +23,10 @@ class Socket
   end
   ResolutionError = Class.new(SocketError) unless const_defined?(:ResolutionError, false)
 end
+
+# it makes up its own AF_INET6 if there is none yet
+require "stdlib_ipaddr"
+require "openssl"
 
 # Ruby's openssl is built without TLS when there are no sockets
 module OpenSSL::SSL

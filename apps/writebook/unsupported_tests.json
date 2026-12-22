@@ -1,0 +1,11 @@
+{
+  "RedisCacheStoreTest#test_production's_cache_store_connects_to_REDIS_URL": "starts a second Ruby process",
+  "ContentSecurityPolicyTest#test_the_escape_hatch_boots_without_a_policy": "starts a second Ruby process",
+  "FirstRunsConcurrencyTest#test_concurrent_first_runs_create_one_account_and_one_administrator": "needs threads",
+  "ActiveStorageAuthorizationTest#test_proxy_routes_are_not_served": "makes an image variant, which needs libvips",
+  "ActiveStorageAuthorizationTest#test_unpublishing_a_book_revokes_its_picture_variants'_URLs": "makes an image variant, which needs libvips",
+  "PictureTest#test_large_image_is_the_resized_variant_of_a_variable_image": "makes an image variant, which needs libvips",
+  "ActiveStorageAuthenticationTest#test_direct_upload_metadata_endpoint_allows_authenticated_users": "direct uploads are switched off, see docs/storage.md",
+  "ActiveStorageAuthenticationTest#test_disk_service_upload_endpoint_allows_authenticated_callers": "direct uploads are switched off, see docs/storage.md",
+  "ActiveStorageAuthenticationTest#test_disk_service_upload_endpoint_rejects_anonymous_callers": "direct uploads are switched off, see docs/storage.md"
+}

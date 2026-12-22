@@ -1,4 +1,4 @@
-import { File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
+import { Directory, File, OpenFile, PreopenDirectory, WASI } from "@bjorn3/browser_wasi_shim";
 import { RbAbiValue } from "@ruby/wasm-wasi/dist/bindgen/legacy/rb-abi-guest";
 import { RbValue, RubyVM } from "@ruby/wasm-wasi/dist/vm";
 import { createHost, drive } from "./host.mjs";
@@ -17,6 +17,7 @@ export function restoreRuby(module, { memory, bridgeHandle, files, print = conso
   };
   const host = createHost();
   files.set("__host", host.directory);
+  files.set("tmp", new Directory(new Map()));
   // fd numbering must match the build-time host: 0-2 stdio, 3 the "/" preopen
   const wasi = new WASI([], [], [new OpenFile(new File([])), stdio(), stdio(), new PreopenDirectory("/", files)], { debug: false });
   const vm = new RubyVM();

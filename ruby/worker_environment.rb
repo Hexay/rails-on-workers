@@ -12,6 +12,8 @@ module WorkerEnvironment
     config.log_tags = []
     config.secret_key_base = PLACEHOLDER_SECRET
     config.cache_store = :durable_cache_store
+    # error reports include it, and Rails 8.2 would run git to find it
+    config.revision = nil if config.respond_to?(:revision=) && !File.exist?("/rails/REVISION")
 
     apply_jobs(config) if config.respond_to?(:active_job)
     apply_cable(config) if config.respond_to?(:action_cable)

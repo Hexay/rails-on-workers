@@ -1,5 +1,5 @@
 # Runs an app's own Minitest suite inside the wasm Ruby, one test per WorkerBridge unit of work. See tools/suite/run.mjs
-$LOAD_PATH.unshift("/suite_gems/mocha/lib", "/suite_gems/ruby2_keywords/lib", "/rails/test")
+$LOAD_PATH.unshift(*Dir.glob("/suite_gems/*/lib"), "/rails/test")
 ENV["PARALLEL_WORKERS"] = "1"
 
 module SuiteRunner
@@ -11,6 +11,15 @@ module SuiteRunner
     Rails.application.env_config["action_dispatch.show_exceptions"] = :rescuable
     Rails.logger.level = :fatal
     ActiveRecord::Migration.verbose = false
+    # nil lets ActiveJob::TestHelper install its own
+    ActiveJob::Base._queue_adapter = nil
+    # as good as the usual null_store, for rate limits that hold on to this object
+    Rails.cache.define_singleton_method(:read_entry) { |*, **| nil }
+    configurations = Rails.configuration.active_storage.service_configurations
+    # fixtures name the usual "test" service
+    ActiveStorage::Blob.services = ActiveStorage::Service::Registry.new(configurations.merge("test" => configurations["durable"]))
+    # lazily, as the system test helper needs a browser driver
+    Dir.glob("/rails/test/test_helpers/*.rb") { |path| Object.autoload(File.basename(path, ".rb").camelize, path) }
   end
 
   def self.load_tests(files)
@@ -19,6 +28,9 @@ module SuiteRunner
     files.each { |file| require "/rails/#{file}" }
     # the adapter only has block transactions; without them Rails reloads the fixtures for each test
     ActiveSupport::TestCase.use_transactional_tests = false
+    Minitest.seed = 1
+    # it would run the diff program
+    Minitest::Assertions.diff = nil
     @tests = Minitest::Runnable.runnables.flat_map do |suite|
       suite.runnable_methods.sort.map { |name| [suite, name] }
     end
@@ -38,9 +50,13 @@ module SuiteRunner
   # Includes tables without fixtures, which would otherwise carry over to the next test.
   def self.empty_tables
     connection = ActiveRecord::Base.lease_connection
+    virtual = connection.virtual_tables.map(&:first)
+    # emptying a search index's own shadow tables would corrupt it
+    ordinary = connection.tables.reject { |table| virtual.any? { |name| table == name || table.start_with?("#{name}_") } }
     connection.disable_referential_integrity do
-      (connection.tables - %w[schema_migrations ar_internal_metadata]).each { |table| connection.execute("DELETE FROM #{connection.quote_table_name(table)}") }
-      connection.virtual_tables.each_key { |table| connection.execute("DELETE FROM #{connection.quote_table_name(table)}") }
+      (virtual + ordinary - %w[schema_migrations ar_internal_metadata]).each do |table|
+        connection.execute("DELETE FROM #{connection.quote_table_name(table)}")
+      end
     end
   end
 
