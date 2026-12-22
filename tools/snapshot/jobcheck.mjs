@@ -16,7 +16,7 @@ const runtime = new RailsRuntime(() => {
   return ruby;
 });
 const db = freshDb();
-const run = (work) => runtime.run(db, "jobcheck".repeat(8), work);
+const run = (work) => runtime.run({ db },"jobcheck".repeat(8), work);
 // evaluate Ruby the way a request runs: in the bridge's fiber, with transactions driven by the host
 const ruby = (code) => run(({ vm, host }) => {
   vm.eval(`WorkerBridge.start { ${code}; nil }`);

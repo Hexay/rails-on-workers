@@ -7,10 +7,9 @@
   · <%= link_to "All posts", posts_path %>
 </p>
 
-<h2><%= pluralize(@post.comments_count, "comment") %></h2>
-<% @post.comments.each do |comment| %>
-  <article id="<%= dom_id(comment) %>"><strong><%= comment.user.display_name %></strong> <%= markdown comment.body %></article>
-<% end %>
+<%= turbo_stream_from @post %>
+<h2 id="comments_count"><%= pluralize(@post.comments_count, "comment") %></h2>
+<div id="comments"><%= render @post.comments %></div>
 
 <% if authenticated? %>
   <%= form_with model: [@post, Comment.new] do |form| %>

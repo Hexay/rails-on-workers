@@ -16,7 +16,8 @@ Real Ruby on Rails (CRuby compiled to WebAssembly) running inside a Cloudflare W
    load a few hundred bytes instead of the whole snapshot. It also serves `public/` and the compiled
    assets as Workers static assets (`build/public`, written by the snapshot build), without running Rails.
 
-See `docs/snapshot.md` for memory, CPU, secrets and randomness in a restored VM, and `docs/jobs.md` for Active Job.
+See `docs/snapshot.md` for memory, CPU, secrets and randomness in a restored VM, `docs/jobs.md` for Active Job, and
+`docs/cable.md` for live updates.
 The demo app in `railsapp/` has accounts, posts and comments; its `Gemfile` decides which gems are in the image.
 
 ## Setup
@@ -39,6 +40,8 @@ Local runs read it from `.dev.vars`, which `tools/smoke.sh` creates.
 | `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
 | `tools/smoke.sh [cmd {}]` | Run in local workerd; `{}` is the base URL |
 | `node tools/app-check.mjs URL` | Sign up, post, comment, background job; deletes the account it made |
+| `node tools/browser-check.mjs URL` | Live updates in headless Chromium |
+| `tools/cold-start.sh URL [samples]` | Redeploy repeatedly and time the first requests |
 | `npm run deploy` | Snapshot, check, then deploy both Workers |
 | `tools/tail-one.sh URL` | CPU time and outcome of one live request |
 
@@ -53,6 +56,7 @@ refresh the file tree: `node tools/extract-vfs.mjs build/image/app.wasm build/fs
 - Ruby's hash seed is frozen into the snapshot, so it is the same in every isolate.
 - A gem or initializer that derives its own key from `secret_key_base` at boot keeps the build-time placeholder,
   which is a security hole. Add it to `install_gem_secrets` in `src/boot.rb` and to `isolation.mjs`.
-- `rate_limit` counts in each isolate's memory, so its counts reset when the isolate is replaced.
-- No threads, sockets, Action Cable, Action Mailer or Active Storage.
+- No threads, outgoing sockets, Action Mailer or Active Storage. Action Cable has limits, see `docs/cable.md`.
+- The first request after an idle period or deploy takes over half a second, nearly all of it Cloudflare loading
+  and starting the Worker rather than Ruby. Measure with `tools/cold-start.sh`.
 - A request that crashes the VM returns 500 and is not retried; the next one gets a fresh VM.

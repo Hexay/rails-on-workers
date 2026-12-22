@@ -34,9 +34,9 @@ const encodeValue = (v) => {
 };
 
 // The Ruby side is ruby/durable_sqlite.rb. `host.db` must be set to a {exec(sql, binds, batch), transaction(fn)}
-// database before Ruby runs a query.
+// database before Ruby runs a query. `host.broadcast(stream, message)` delivers to WebSockets.
 export function createHost() {
-  const host = { db: null, directory: null };
+  const host = { db: null, broadcast: () => {}, directory: null };
   const sql = (payload) => {
     const { sql, binds, batch } = JSON.parse(payload);
     try {
@@ -56,11 +56,17 @@ export function createHost() {
     const { run_at, job } = JSON.parse(payload);
     return String(enqueueJob(host.db, run_at, job));
   };
+  // the Ruby side is ruby/action_cable/subscription_adapter/durable.rb
+  const broadcast = (payload) => {
+    const { stream, message } = JSON.parse(payload);
+    host.broadcast(stream, message);
+    return "";
+  };
   const input = new File([]);
   const [request, requestBody, responseBody, message] = [new File([]), new File([]), new File([]), new File([])];
   host.directory = new Directory(new Map([
     ["in", input], ["sql", new HostCall(input, sql)], ["pbkdf2", new HostCall(input, pbkdf2)],
-    ["enqueue", new HostCall(input, enqueue)],
+    ["enqueue", new HostCall(input, enqueue)], ["broadcast", new HostCall(input, broadcast)],
     ["request", request], ["request_body", requestBody], ["response_body", responseBody], ["message", message],
   ]));
   // gotcha: never pass per-request data as vm.eval source; ruby.wasm does not free it

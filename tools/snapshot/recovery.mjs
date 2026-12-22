@@ -8,7 +8,7 @@ const runtime = new RailsRuntime(restore);
 const db = freshDb();
 
 const run = (work) => {
-  try { return work && runtime.run(db, "recovery".repeat(8), work); } catch (e) { return e; }
+  try { return work && runtime.run({ db },"recovery".repeat(8), work); } catch (e) { return e; }
 };
 const get = () => run((ruby) => ruby.call({ method: "GET", url: "http://localhost/posts", headers: {} })).status;
 // recursion through C on the main stack overruns it and traps; requests run in a fiber, which has a guard

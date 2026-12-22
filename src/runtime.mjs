@@ -20,15 +20,16 @@ export class RailsRuntime {
   get ruby() { return this.#ruby; }
   get memoryMiB() { return this.#ruby ? this.#ruby.instance.exports.memory.buffer.byteLength / 2 ** 20 : 0; }
 
-  // Run `work(ruby)` against `db`. A failure is rethrown; the request is not retried since it may have had effects.
-  run(db, secretKeyBase, work) {
+  // Run `work(ruby)` with `services`, the {db, broadcast} described at createHost in host.mjs.
+  // A failure is rethrown; the request is not retried since it may have had effects.
+  run(services, secretKeyBase, work) {
     if (!secretKeyBase) throw new Error("SECRET_KEY_BASE is not set; see README");
     if (!this.#ruby) {
       this.#ruby = this.#restore();
       this.restarts++;
     }
     try {
-      this.#ruby.host.db = db;
+      Object.assign(this.#ruby.host, services);
       if (!this.#configured) {
         this.#ruby.configure({ secretKeyBase });
         this.#configured = true;

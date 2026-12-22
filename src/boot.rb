@@ -4,6 +4,10 @@ $LOAD_PATH.unshift("/worker_runtime")
 require "/rails/config/environment"
 require "json"
 require "host_kdf"
+require "durable_cable"
+
+# the default one waits on a thread
+Turbo::ThreadDebouncer.debouncer_class = Turbo::ImmediateDebouncer
 
 # RubyGems' `require` activates default gems from their spec files, which the Worker does not have.
 # Without this table it searches $LOAD_PATH, which already contains every gem.
@@ -24,6 +28,10 @@ module WorkerBridge
       ActiveJob::Base.execute(JSON.parse(File.binread("/__host/request")))
       nil
     end
+  end
+
+  def self.start_cable
+    start { { cable: DurableCable.handle(JSON.parse(File.binread("/__host/request"))) } }
   end
 
   # The default migrations path is relative to the working directory, which is "/" here.
@@ -56,9 +64,9 @@ module WorkerBridge
     nil
   end
 
-  # req: {method, url, headers: {..}}; returns {status, headers}. Bodies travel as raw bytes in host files.
-  def self.serve(req)
-    opts = { method: req["method"], input: File.binread("/__host/request_body") }
+  # req: {method, url, headers: {..}}
+  def self.rack_env(req, input: "")
+    opts = { method: req["method"], input: input }
     req["headers"].each do |k, v|
       key = k.upcase.tr("-", "_")
       key = "HTTP_#{key}" unless %w[CONTENT_TYPE CONTENT_LENGTH].include?(key)
@@ -66,7 +74,13 @@ module WorkerBridge
     end
     # Cloudflare always sets this header itself, so a client cannot forge it
     opts["REMOTE_ADDR"] = req["headers"]["cf-connecting-ip"] || "127.0.0.1"
-    status, headers, body = Rails.application.call(Rack::MockRequest.env_for(req["url"], opts))
+    Rack::MockRequest.env_for(req["url"], opts)
+  end
+
+  # Returns {status, headers}. Bodies travel as raw bytes in host files.
+  def self.serve(req)
+    env = rack_env(req, input: File.binread("/__host/request_body"))
+    status, headers, body = Rails.application.call(env)
     out = String.new(encoding: Encoding::BINARY)
     body.each { |chunk| out << chunk.b }
     body.close if body.respond_to?(:close)
@@ -118,8 +132,20 @@ module SnapshotWarmup
       resolve_autoloads
       exercise_models
       PATHS.each { |path| WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {}) }
+      exercise_cable
       nil
     end
+  end
+
+  def self.exercise_cable
+    request = { "method" => "GET", "url" => "http://localhost/cable", "headers" => { "origin" => "http://localhost", "host" => "localhost" } }
+    identifier = JSON.generate(channel: "Turbo::StreamsChannel", signed_stream_name: Turbo::StreamsChannel.signed_stream_name("warmup"))
+    subscribe = JSON.generate(command: "subscribe", identifier: identifier)
+    DurableCable.handle("event" => "open", "request" => request, "subscriptions" => {})
+    state = DurableCable.handle("event" => "message", "request" => request, "subscriptions" => {}, "data" => subscribe)[:subscriptions]
+    raise "cable warm-up did not subscribe" unless state == { identifier => ["warmup"] }
+    Turbo::StreamsChannel.broadcast_append_to("warmup", target: "x", html: "x")
+    DurableCable.handle("event" => "close", "request" => request, "subscriptions" => state)
   end
 
   # Fire every registered framework `autoload` now; loading can register more, so repeat until none are left.

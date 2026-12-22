@@ -25,6 +25,12 @@ Rails.application.configure do
     config.active_job.queue_adapter = :durable_alarm
   end
 
+  if config.respond_to?(:action_cable)
+    config.action_cable.cable = { "adapter" => "durable" }
+    # sockets are accepted in src/cable.mjs; Rails' own endpoint would start threads
+    config.action_cable.mount_path = nil
+  end
+
   if config.respond_to?(:action_mailer)
     config.action_mailer.delivery_method = :null
   end

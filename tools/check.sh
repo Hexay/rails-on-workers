@@ -7,7 +7,7 @@ OUT="$(mktemp -d)"
 trap 'rm -rf "$OUT"' EXIT
 cd "$ROOT"
 
-workerd() { timeout 100 tools/smoke.sh bash -c 'tools/assets-check.sh {} && node tools/app-check.mjs {}'; }
+workerd() { timeout 100 tools/smoke.sh bash -c 'node tools/browser-check.mjs {} & tools/assets-check.sh {} && node tools/app-check.mjs {} && wait $!'; }
 
 declare -A PIDS
 npm run -s verify:isolation > "$OUT/isolation" 2>&1 & PIDS[isolation]=$!

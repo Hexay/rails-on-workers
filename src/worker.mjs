@@ -3,6 +3,7 @@ import snapshot from "../build/image/snapshot.wasm";
 import lazyIndex from "../build/image/snapshot.lazyfs.json";
 import lazyBlob from "../build/image/snapshot.lazyfs.bin";
 import meta from "../build/image/snapshot.meta.json";
+import { Cable } from "./cable.mjs";
 import { durableDb, prepareDatabase, prepareInternalTables } from "./durable_db.mjs";
 import { nextRunAt, runDueJobs } from "./jobs.mjs";
 import { treeFromBlob } from "./lazyfs.mjs";
@@ -22,11 +23,13 @@ export class RailsApp extends DurableObject {
     this.db = durableDb(ctx.storage);
     this.needsMigration = prepareDatabase(this.db, meta.schema);
     prepareInternalTables(this.db);
+    this.cable = new Cable(ctx, (event) => this.run((ruby) => ruby.cable(event)));
+    this.services = { db: this.db, broadcast: (stream, message) => this.cable.broadcast(stream, message) };
   }
 
   // Run `work(ruby)` on an up-to-date database.
   run(work) {
-    return runtime.run(this.db, this.env.SECRET_KEY_BASE, (ruby) => {
+    return runtime.run(this.services,this.env.SECRET_KEY_BASE, (ruby) => {
       if (this.needsMigration) {
         ruby.migrate();
         this.needsMigration = false;
@@ -48,7 +51,29 @@ export class RailsApp extends DurableObject {
     await this.scheduleJobs();
   }
 
+  // `work` is one cable event. Its failure must not reach the runtime, which would reset the object.
+  async cableEvent(work) {
+    try {
+      return work();
+    } catch (e) {
+      console.error("cable", String(e));
+      return new Response("Internal Server Error", { status: 500 });
+    } finally {
+      await this.scheduleJobs();
+    }
+  }
+
+  async webSocketMessage(ws, data) { await this.cableEvent(() => this.cable.message(ws, data)); }
+
+  async webSocketClose(ws) {
+    await this.cableEvent(() => this.cable.close(ws));
+    ws.close();
+  }
+
   async fetch(request) {
+    if (request.headers.get("upgrade")?.toLowerCase() === "websocket" && new URL(request.url).pathname === "/cable") {
+      return this.cableEvent(() => this.cable.open(request));
+    }
     const body = new Uint8Array(await request.arrayBuffer());
     let res;
     try {

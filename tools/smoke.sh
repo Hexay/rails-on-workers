@@ -7,12 +7,14 @@ PORT="${PORT:-8787}"
 LOG="$ROOT/.wrangler/smoke.log"
 BASE="http://127.0.0.1:$PORT"
 mkdir -p "$(dirname "$LOG")"
+# an empty database each time: rate limits are stored there and would carry over from the last run
+STATE="$(mktemp -d)"
 
 cd "$ROOT"
 [ -f .dev.vars ] || (umask 077; echo "SECRET_KEY_BASE=$(openssl rand -hex 64)" > .dev.vars)
-WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev -c router/wrangler.jsonc -c wrangler.jsonc --local --port "$PORT" > "$LOG" 2>&1 < /dev/null &
+WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev -c router/wrangler.jsonc -c wrangler.jsonc --local --port "$PORT" --persist-to "$STATE" > "$LOG" 2>&1 < /dev/null &
 PID=$!
-trap 'kill -TERM -- -$PID 2>/dev/null' EXIT
+trap 'kill -TERM -- -$PID 2>/dev/null; wait $PID 2>/dev/null; rm -rf "$STATE"' EXIT
 
 curl -s -o /dev/null --retry 60 --retry-connrefused --retry-delay 1 --max-time 120 "$BASE/up" \
   || { echo "server did not start"; tail -n 30 "$LOG"; exit 1; }

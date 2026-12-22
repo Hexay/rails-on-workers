@@ -1,9 +1,11 @@
 // Use the app like a visitor would: accounts, posts, comments, and a background job. Cleans up after itself.
 // usage: node tools/app-check.mjs BASE_URL
+import { connect } from "./cable-client.mjs";
+import { accountForm, visitor } from "./visitor.mjs";
+
 const base = process.argv[2];
 const id = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 const [email, password, title] = [`check-${id}@example.com`, crypto.randomUUID(), `hello-${id}`];
-const cookies = new Map();
 let failures = 0;
 
 const check = (name, got, want) => {
@@ -12,35 +14,13 @@ const check = (name, got, want) => {
   console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${String(got).slice(0, 200)}${ok ? "" : ` (want ${want})`}`);
 };
 
-async function send(path, form) {
-  const headers = { cookie: [...cookies].map(([k, v]) => `${k}=${v}`).join("; ") };
-  const init = form ? { method: "POST", body: new URLSearchParams(form) } : {};
-  const res = await fetch(base + path, { ...init, headers, redirect: "manual" });
-  for (const line of res.headers.getSetCookie()) {
-    const [, name, value] = line.match(/^([^=]+)=([^;]*)/);
-    if (value) cookies.set(name, value); else cookies.delete(name);
-  }
-  const location = res.headers.get("location");
-  return { status: res.status, location: location && new URL(location, base).pathname, html: await res.text() };
-}
-
-// Submit the form whose action is `action` as found on `page`; Rails gives each form its own CSRF token.
-async function submit(page, action, fields = {}) {
-  const { html } = await send(page);
-  const form = [...html.matchAll(/<form[^>]*action="([^"]*)"[^>]*>(.*?)<\/form>/gs)].find((m) => m[1] === action);
-  if (!form) return { status: `no form for ${action} on ${page}`, html };
-  const hidden = [...form[2].matchAll(/<input[^>]*type="hidden"[^>]*>/g)]
-    .map(([tag]) => [tag.match(/name="([^"]*)"/)?.[1], tag.match(/value="([^"]*)"/)?.[1] ?? ""]);
-  return send(action, { ...Object.fromEntries(hidden), ...fields });
-}
-
-const account = (overrides) => ({ "user[email_address]": email, "user[password]": password, "user[password_confirmation]": password, ...overrides });
+const { send, submit } = visitor(base);
 
 check("no CSRF token", (await send("/session", { email_address: email, password })).status, 422);
 const pageToken = (await send("/session/new")).html.match(/name="csrf-token" content="([^"]*)"/)?.[1];
 check("anonymous post needs login", (await send("/posts", { "post[title]": title, authenticity_token: pageToken })).location, "/session/new");
-check("short password", (await submit("/registration/new", "/registration", account({ "user[password]": "x", "user[password_confirmation]": "x" }))).status, 422);
-check("sign up", (await submit("/registration/new", "/registration", account())).location, "/posts");
+check("short password", (await submit("/registration/new", "/registration", accountForm(email, "x"))).status, 422);
+check("sign up", (await submit("/registration/new", "/registration", accountForm(email, password))).location, "/posts");
 check("sign out", (await submit("/posts", "/session")).status, 303);
 check("wrong password", (await submit("/session/new", "/session", { email_address: email, password: "wrong" })).location, "/session/new");
 check("still signed out", (await send("/posts")).html.includes("Sign out"), false);
@@ -54,8 +34,20 @@ const path = (await send("/posts")).html.match(new RegExp(`href="(/posts/\\d+)">
 check("post is listed", path, /^\/posts\/\d+$/);
 const { html } = await send(path);
 check("markdown is rendered and escaped", html.includes("<strong>bold</strong>") && html.includes("&lt;script&gt;"), true);
+
+const stream = html.match(/signed-stream-name="([^"]*)"/)?.[1];
+check("socket from another site is refused", await connect(base, { origin: "https://evil.example" }), null);
+const reader = await connect(base);
+check("socket is welcomed", (await reader.wait((m) => m.type === "welcome"))?.type, "welcome");
+check("forged stream is rejected", await reader.subscribe(`${stream.slice(0, -4)}0000`), "reject_subscription");
+check("stream is confirmed", await reader.subscribe(stream), "confirm_subscription");
+reader.send({ command: "ping" });
+check("ping is answered", (await reader.wait((m) => m.type === "ping"))?.type, "ping");
 check("comment", (await submit(path, `${path}/comments`, { "comment[body]": "a *comment*" })).location, path);
 check("comment is shown and counted", /1 comment</.test((await send(path)).html) && (await send(path)).html.includes("<em>comment</em>"), true);
+check("reader sees the comment live", !!(await reader.wait((m) => /action="append" target="comments".*<em>comment<\/em>/s.test(m.message))), true);
+check("reader sees the count live", !!(await reader.wait((m) => /target="comments_count".*1 comment</s.test(m.message))), true);
+reader.close();
 
 let counted = false;
 for (const start = Date.now(); !counted && Date.now() - start < 15000;) {
