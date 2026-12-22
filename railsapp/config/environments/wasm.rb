@@ -18,7 +18,7 @@ Rails.application.configure do
     config.logger = Logger.new($stdout)
   end
 
-  config.cache_store = :memory_store
+  config.cache_store = :durable_cache_store
 
   if config.respond_to?(:active_job)
     require "durable_alarm_adapter"

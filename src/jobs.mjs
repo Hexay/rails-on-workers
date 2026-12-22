@@ -3,12 +3,6 @@
 export const MAX_ATTEMPTS = 5;
 const BACKOFF_MS = 5000;
 
-export function prepareQueue(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS durable_jobs (
-    id INTEGER PRIMARY KEY AUTOINCREMENT, run_at INTEGER NOT NULL, payload TEXT NOT NULL,
-    attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT)`);
-}
-
 export function enqueueJob(db, runAt, job) {
   return db.exec("INSERT INTO durable_jobs (run_at, payload) VALUES (?, ?) RETURNING id", [runAt, JSON.stringify(job)]).rows[0][0];
 }

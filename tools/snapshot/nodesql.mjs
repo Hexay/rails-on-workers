@@ -28,7 +28,7 @@ export function nodeDb() {
     },
     // Everything needed to recreate the migrated, empty database elsewhere.
     dumpSchema() {
-      const statements = db.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'").all().map((r) => r.sql);
+      const statements = db.prepare("SELECT sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' AND tbl_name NOT LIKE 'durable_%'").all().map((r) => r.sql);
       const quote = (v) => (v === null ? "NULL" : typeof v === "number" ? String(v) : `'${String(v).replaceAll("'", "''")}'`);
       for (const table of ["schema_migrations", "ar_internal_metadata"]) {
         for (const row of db.prepare(`SELECT * FROM ${table}`).all()) {

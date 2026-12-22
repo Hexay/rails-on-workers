@@ -3,8 +3,8 @@ import snapshot from "../build/image/snapshot.wasm";
 import lazyIndex from "../build/image/snapshot.lazyfs.json";
 import lazyBlob from "../build/image/snapshot.lazyfs.bin";
 import meta from "../build/image/snapshot.meta.json";
-import { durableDb, prepareDatabase } from "./durable_db.mjs";
-import { nextRunAt, prepareQueue, runDueJobs } from "./jobs.mjs";
+import { durableDb, prepareDatabase, prepareInternalTables } from "./durable_db.mjs";
+import { nextRunAt, runDueJobs } from "./jobs.mjs";
 import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
 import { RailsRuntime } from "./runtime.mjs";
@@ -21,7 +21,7 @@ export class RailsApp extends DurableObject {
     super(ctx, env);
     this.db = durableDb(ctx.storage);
     this.needsMigration = prepareDatabase(this.db, meta.schema);
-    prepareQueue(this.db);
+    prepareInternalTables(this.db);
   }
 
   // Run `work(ruby)` on an up-to-date database.
