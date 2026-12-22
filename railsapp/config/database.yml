@@ -29,6 +29,3 @@ test:
 production:
   <<: *default
   # database: path/to/persistent/storage/production.sqlite3
-wasm:
-  adapter: durable_sqlite
-  database: durable_object

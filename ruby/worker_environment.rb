@@ -1,0 +1,42 @@
+# What every app needs to run in a Worker; call it from config/environments/wasm.rb.
+module WorkerEnvironment
+  # Replaced by the Worker's SECRET_KEY_BASE before the first request, see WorkerBridge.install_secret.
+  PLACEHOLDER_SECRET = "snapshot-placeholder"
+
+  def self.apply(config)
+    config.enable_reloading = false
+    # Cloudflare terminates TLS, and the request URL already has the right scheme
+    config.assume_ssl = false
+    config.force_ssl = false
+    # FIXME: Tags are not being reset right now
+    config.log_tags = []
+    config.secret_key_base = PLACEHOLDER_SECRET
+    config.cache_store = :durable_cache_store
+
+    apply_jobs(config) if config.respond_to?(:active_job)
+    apply_cable(config) if config.respond_to?(:action_cable)
+    config.action_mailer.delivery_method = :null if config.respond_to?(:action_mailer)
+    apply_storage(config) if config.respond_to?(:active_storage)
+  end
+
+  def self.apply_jobs(config)
+    require "durable_alarm_adapter"
+    config.active_job.queue_adapter = :durable_alarm
+  end
+
+  # sockets are accepted in src/cable.mjs; Rails' own endpoint would start threads
+  def self.apply_cable(config)
+    config.action_cable.cable = { "adapter" => "durable" }
+    config.action_cable.mount_path = nil
+  end
+
+  def self.apply_storage(config)
+    config.active_storage.service = :durable
+    config.active_storage.service_configurations = { "durable" => { "service" => "Durable", "public" => true } }
+    # these run native programs, so images are served as uploaded
+    config.active_storage.variant_processor = :disabled
+    config.active_storage.variable_content_types = []
+    config.active_storage.analyzers = []
+    config.active_storage.previewers = []
+  end
+end

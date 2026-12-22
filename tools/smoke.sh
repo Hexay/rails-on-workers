@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Boot the Worker in local workerd, run a command against it, then stop it.
-# usage: tools/smoke.sh [command ...]   ({} in the command is replaced by the base URL; default: GET /up twice)
+# usage: [APP=apps/writebook] tools/smoke.sh [command ...]
+# {} in the command is replaced by the base URL; the default is GET /up twice. Without APP it is the demo.
 set -u
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-8787}"
-LOG="$ROOT/.wrangler/smoke.log"
+CONFIGS=(-c router/wrangler.jsonc -c wrangler.jsonc)
+[ -z "${APP:-}" ] || CONFIGS=(-c "$APP/router.jsonc" -c "$APP/wrangler.jsonc")
+LOG="$ROOT/.wrangler/smoke-$PORT.log"
 BASE="http://127.0.0.1:$PORT"
 mkdir -p "$(dirname "$LOG")"
 # an empty database each time: rate limits are stored there and would carry over from the last run
@@ -12,7 +15,7 @@ STATE="$(mktemp -d)"
 
 cd "$ROOT"
 [ -f .dev.vars ] || (umask 077; echo "SECRET_KEY_BASE=$(openssl rand -hex 64)" > .dev.vars)
-WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev -c router/wrangler.jsonc -c wrangler.jsonc --local --port "$PORT" --persist-to "$STATE" > "$LOG" 2>&1 < /dev/null &
+WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev "${CONFIGS[@]}" --local --port "$PORT" --persist-to "$STATE" > "$LOG" 2>&1 < /dev/null &
 PID=$!
 trap 'kill -TERM -- -$PID 2>/dev/null; wait $PID 2>/dev/null; rm -rf "$STATE"' EXIT
 

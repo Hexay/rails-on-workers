@@ -12,16 +12,25 @@ export function visitor(base) {
 
   const cookie = () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
 
-  async function send(path, form) {
-    const headers = { cookie: cookie() };
-    const init = form ? { method: "POST", body: encode(form) } : {};
+  let csrfToken = "";
+
+  // Like the page's JavaScript would: any method, with the CSRF token of the last page seen.
+  const script = (method, path, fields = {}, accept = "text/vnd.turbo-stream.html") =>
+    send(path, fields, { method, headers: { accept, "x-csrf-token": csrfToken } });
+
+  async function send(path, form, { method = "POST", headers: extra = {} } = {}) {
+    const headers = { cookie: cookie(), ...extra };
+    const init = form ? { method, body: encode(form) } : {};
     const res = await fetch(base + path, { ...init, headers, redirect: "manual" });
     for (const line of res.headers.getSetCookie()) {
       const [, name, value] = line.match(/^([^=]+)=([^;]*)/);
       if (value) cookies.set(name, value); else cookies.delete(name);
     }
     const location = res.headers.get("location");
-    return { status: res.status, location: location && new URL(location, base).pathname, html: await res.text() };
+    const bytes = Buffer.from(await res.arrayBuffer());
+    const html = bytes.toString();
+    csrfToken = html.match(/<meta name="csrf-token" content="([^"]*)"/)?.[1] ?? csrfToken;
+    return { status: res.status, location: location && new URL(location, base).pathname, headers: res.headers, bytes, html };
   }
 
   // Submit the form whose action is `action` as found on `page`; Rails gives each form its own CSRF token.
@@ -34,7 +43,7 @@ export function visitor(base) {
     return send(action, { ...Object.fromEntries(hidden), ...fields });
   }
 
-  return { send, submit, cookie };
+  return { send, submit, script, cookie };
 }
 
 export const accountForm = (email, password, confirmation = password) =>

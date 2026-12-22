@@ -1,0 +1,13 @@
+{
+  "name": "writebook-on-workers-app",
+  "workers_dev": false,
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": { "bindings": [{ "name": "RAILS", "class_name": "RailsApp" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RailsApp"] }],
+  "rules": [
+    { "type": "Data", "globs": ["**/*.bin"], "fallthrough": true },
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"], "fallthrough": true }
+  ]
+}

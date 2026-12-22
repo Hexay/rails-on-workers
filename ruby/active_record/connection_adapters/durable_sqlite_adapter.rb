@@ -23,7 +23,10 @@ module ActiveRecord
       ADAPTER_NAME = "DurableSQLite"
 
       class Client
-        def query(sql, binds, batch) = DurableSqlite::Host.query(sql, binds, batch)
+        # rows changed by the last statement, as in the sqlite3 gem
+        attr_reader :changes
+
+        def query(sql, binds, batch) = DurableSqlite::Host.query(sql, binds, batch).tap { |reply| @changes = reply["changes"] }
         def closed? = false
         def close = nil
         def rollback = nil
@@ -96,8 +99,19 @@ module ActiveRecord
         # Rails rebuilds a table through a temporary copy, but Durable Objects reject temporary tables.
         def move_table(from, to, options = {}, &block) = super(from, to, options.except(:temporary), &block)
 
-        def perform_query(raw_connection, sql, binds, type_casted_binds, prepare:, notification_payload:, batch: false)
-          reply = raw_connection.query(sql, type_casted_binds || [], batch)
+        # Rails 8.2 passes one QueryIntent where 8.1 passes the parts of the query.
+        if instance_method(:perform_query).arity == 2
+          def perform_query(raw_connection, intent)
+            run_on_host(raw_connection, intent.processed_sql, intent.type_casted_binds, intent.batch, intent.notification_payload)
+          end
+        else
+          def perform_query(raw_connection, sql, _binds, type_casted_binds, prepare:, notification_payload:, batch: false)
+            run_on_host(raw_connection, sql, type_casted_binds, batch, notification_payload)
+          end
+        end
+
+        def run_on_host(raw_connection, sql, binds, batch, notification_payload)
+          reply = raw_connection.query(sql, binds || [], batch)
           verified!
           affected_rows = reply["changes"]
           result =

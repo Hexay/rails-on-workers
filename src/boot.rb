@@ -1,15 +1,27 @@
 # Runs once at build time; the resulting VM state is what the Worker starts from. see tools/snapshot/build.mjs
 ENV["RAILS_ENV"] ||= "wasm"
+# the scheme names the adapter, so apps need no database.yml entry
+ENV["DATABASE_URL"] ||= "durable-sqlite:/main"
+require "/bundle/setup"
 $LOAD_PATH.unshift("/worker_runtime")
+require "wasmify/rails/shim"
+require "stdlib_ipaddr"
+require "no_network"
+require "rails"
+require "active_record"
+require "durable_sqlite"
+require "placeholder_keys"
+PlaceholderKeys.record
 require "/rails/config/environment"
 require "json"
 require "host_kdf"
 require "durable_cable"
 require "durable_storage"
+require "snapshot_warmup"
 DurableStorage.install
 
 # the default one waits on a thread
-Turbo::ThreadDebouncer.debouncer_class = Turbo::ImmediateDebouncer
+Turbo::ThreadDebouncer.debouncer_class = Turbo::ImmediateDebouncer if defined?(Turbo)
 
 # RubyGems' `require` activates default gems from their spec files, which the Worker does not have.
 # Without this table it searches $LOAD_PATH, which already contains every gem.
@@ -120,7 +132,12 @@ module WorkerBridge
     app.message_verifiers.instance_variable_get(:@codecs).clear
     ActiveRecord::Base.generated_token_verifier = app.message_verifier("active_record/token_for")
     install_gem_secrets(app)
+    @secret_hooks.each(&:call)
   end
+
+  @secret_hooks = []
+  # For an app that keeps a key derived from the secret; the block has to drop it.
+  def self.on_secret(&hook) = @secret_hooks << hook
 
   def self.install_gem_secrets(app)
     global_ids = GlobalID::Verifier.new(app.key_generator.generate_key("signed_global_ids"))
@@ -135,78 +152,5 @@ module WorkerBridge
   end
 end
 
-# The Worker has almost no gem files on disk, so code paths are exercised now and frozen into the snapshot.
-module SnapshotWarmup
-  FRAMEWORKS = /\A(Rack|Rails|Action[A-Z]\w+|Active[A-Z]\w+|AbstractController|Arel|Mime|I18n|TZInfo|Propshaft)(::|\z)/
-  PATHS = %w[/up /__warmup_missing / /echo?a=1 /posts /posts/0 /session/new /registration/new].freeze
-
-  def self.start
-    WorkerBridge.start do
-      WorkerBridge.migrate
-      # before any page renders, so that the asset resolver finds the manifest; see tools/snapshot/publicdir.mjs
-      Rails.application.assets.processor.process
-      Rails.application.eager_load!
-      resolve_autoloads
-      exercise_models
-      PATHS.each { |path| WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {}) }
-      exercise_cable
-      exercise_storage
-      nil
-    end
-  end
-
-  def self.exercise_storage
-    form = "--x\r\nContent-Disposition: form-data; name=\"f\"; filename=\"a.gif\"\r\nContent-Type: image/gif\r\n\r\nGIF89a\r\n--x--\r\n"
-    headers = { "content-type" => "multipart/form-data; boundary=x", "content-length" => form.bytesize.to_s }
-    env = WorkerBridge.rack_env({ "method" => "POST", "url" => "http://localhost/", "headers" => headers }, input: form)
-    upload = ActionDispatch::Request.new(env).POST.fetch("f")
-    blob = ActiveStorage::Blob.create_and_upload!(io: upload.open, filename: upload.original_filename)
-    path = Rails.application.routes.url_helpers.rails_storage_proxy_path(blob, only_path: true)
-    status = WorkerBridge.serve("method" => "GET", "url" => "http://localhost#{path}", "headers" => {})[:status]
-    raise "storage warm-up got #{status}" unless status == 200
-    blob.purge
-  end
-
-  def self.exercise_cable
-    request = { "method" => "GET", "url" => "http://localhost/cable", "headers" => { "origin" => "http://localhost", "host" => "localhost" } }
-    identifier = JSON.generate(channel: "Turbo::StreamsChannel", signed_stream_name: Turbo::StreamsChannel.signed_stream_name("warmup"))
-    subscribe = JSON.generate(command: "subscribe", identifier: identifier)
-    DurableCable.handle("event" => "open", "request" => request, "subscriptions" => {})
-    state = DurableCable.handle("event" => "message", "request" => request, "subscriptions" => {}, "data" => subscribe)[:subscriptions]
-    raise "cable warm-up did not subscribe" unless state == { identifier => ["warmup"] }
-    Turbo::StreamsChannel.broadcast_append_to("warmup", target: "x", html: "x")
-    DurableCable.handle("event" => "close", "request" => request, "subscriptions" => state)
-  end
-
-  # Fire every registered framework `autoload` now; loading can register more, so repeat until none are left.
-  def self.resolve_autoloads
-    tried = {}
-    loop do
-      pending = ObjectSpace.each_object(Module).flat_map do |mod|
-        next [] unless mod.name&.match?(FRAMEWORKS)
-        mod.constants(false).filter_map { |c| [mod, c] if mod.autoload?(c) && !tried[[mod, c]] }
-      rescue StandardError
-        []
-      end
-      break if pending.empty?
-      pending.each do |mod, c|
-        tried[[mod, c]] = true
-        mod.const_get(c)
-      rescue Exception # rubocop:disable Lint/RescueException -- optional integrations raise LoadError or even exit
-        nil
-      end
-    end
-  end
-
-  # Write paths can't be warmed over HTTP (CSRF), so drive each model through its lifecycle and undo it.
-  def self.exercise_models
-    ApplicationRecord.descendants.each do |model|
-      model.transaction do
-        model.new.save
-        model.first
-        model.count
-        raise ActiveRecord::Rollback
-      end
-    end
-  end
-end
+app_settings = Rails.root.join("config/worker.rb")
+load app_settings.to_s if app_settings.exist?

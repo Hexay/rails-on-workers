@@ -1,0 +1,28 @@
+# The gems of Writebook's own Gemfile that run in a Worker; Gemfile.lock started as a copy of its own.
+# Left out: sqlite3, redis, resque, puma, thruster (the runtime replaces them) and image_processing (native programs).
+source "https://rubygems.org"
+
+gem "sqlite3", "~> 2.9"
+
+group :default, :wasm do
+  gem "rails", github: "rails/rails"
+  gem "propshaft"
+  gem "importmap-rails"
+  gem "turbo-rails"
+  gem "stimulus-rails"
+  gem "jbuilder"
+  gem "redcarpet", "~> 3.6"
+  gem "rouge", "~> 4.5"
+  gem "bcrypt", "~> 3.1.7"
+  gem "rqrcode"
+  gem "surfguard", "~> 0.2.0"
+  gem "useragent", github: "basecamp/useragent"
+  gem "front_matter_parser"
+
+  gem "nokogiri", force_ruby_platform: true
+  gem "wasmify-rails", "~> 0.5.0"
+end
+
+group :wasm do
+  gem "tzinfo-data"
+end

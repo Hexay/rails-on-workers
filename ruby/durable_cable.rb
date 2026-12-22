@@ -5,11 +5,19 @@ require "action_cable"
 module DurableCable
   # Collects what Rails sends; the JS host owns the real socket.
   class Socket
-    attr_reader :sent
+    attr_reader :sent, :env
 
-    def initialize = @sent = []
-    def transmit(text) = @sent << text
-    def close(*) = @closed = true
+    delegate :logger, to: "ActionCable.server"
+
+    def initialize(env)
+      @env = env
+      @sent = []
+    end
+
+    def request = @request ||= ActionDispatch::Request.new(Rails.application.env_config.merge(env))
+    def perform_work(receiver, method, *args) = receiver.send(method, *args)
+    def transmit(message) = @sent << (message.is_a?(String) ? message : ActiveSupport::JSON.encode(message))
+    def close(*, **) = @closed = true
     def closed? = !!@closed
     def alive? = !closed?
     def possible? = true
@@ -43,11 +51,23 @@ module DurableCable
   # event: {event: "open" | "message" | "close", request:, subscriptions: {identifier => [stream]}, data:}
   # Returns {transmit: [text], closed:, internal:, subscriptions:}
   def self.handle(event)
-    socket = Socket.new
-    connection = ActionCable.server.config.connection_class.call.new(Server, WorkerBridge.rack_env(event["request"]))
-    connection.instance_variable_set(:@websocket, socket)
+    socket = Socket.new(WorkerBridge.rack_env(event["request"]))
+    connection = connection_for(socket)
     Rails.application.executor.wrap { dispatch(connection, socket, event) }
     { transmit: socket.sent, closed: socket.closed?, internal: internal_stream(connection), subscriptions: dump(connection) }
+  end
+
+  # Rails 8.2 moved what belongs to the socket out of the connection.
+  SEPARATE_SOCKET = ActionCable::Server.const_defined?(:Socket, false)
+
+  def self.connection_for(socket)
+    connection_class = ActionCable.server.config.connection_class.call
+    return connection_class.new(Server, socket) if SEPARATE_SOCKET
+    connection_class.new(Server, socket.env).tap { |connection| connection.instance_variable_set(:@websocket, socket) }
+  end
+
+  def self.allowed_origin?(connection, socket)
+    SEPARATE_SOCKET ? ActionCable.server.allow_request_origin?(socket.env) : connection.send(:allow_request_origin?)
   end
 
   # Where ActionCable.server.remote_connections sends a disconnect; nil for a connection without an identity.
@@ -57,7 +77,7 @@ module DurableCable
 
   def self.dispatch(connection, socket, event)
     if event["event"] == "open"
-      return connection.send(:allow_request_origin?) ? connection.send(:handle_open) : socket.close
+      return allowed_origin?(connection, socket) ? connection.send(:handle_open) : socket.close
     end
     # runs `connect` again, so a session that has ended since is refused
     connection.connect if connection.respond_to?(:connect)
@@ -65,10 +85,18 @@ module DurableCable
     if event["event"] == "close"
       connection.send(:handle_close)
     else
-      connection.handle_channel_command(ActiveSupport::JSON.decode(event["data"]))
+      run_command(connection, event["data"])
     end
   rescue ActionCable::Connection::Authorization::UnauthorizedError
     connection.close(reason: ActionCable::INTERNAL[:disconnect_reasons][:unauthorized], reconnect: false)
+  end
+
+  # A command Rails refuses must not cost the client its socket.
+  def self.run_command(connection, data)
+    connection.handle_channel_command(ActiveSupport::JSON.decode(data))
+  rescue StandardError => e
+    raise if e.is_a?(ActionCable::Connection::Authorization::UnauthorizedError)
+    connection.logger.error "Could not handle a cable command: #{e.class}"
   end
 
   def self.restore(connection, saved)

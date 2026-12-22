@@ -1,13 +1,14 @@
-require "active_storage/service"
+require "active_storage/service/disk_service"
 require "durable_sqlite"
 
 module ActiveStorage
   # Files as rows of the Durable Object's database, so nothing else has to be enabled. See docs/storage.md
-  # The table is made by `prepareInternalTables` in src/durable_db.mjs.
-  class Service::DurableService < Service
+  # The table is made by `prepareInternalTables` in src/durable_db.mjs. A disk service because that gives it signed
+  # URLs to ActiveStorage::DiskController, where apps put their access checks; DurableStorage::FileServer answers them.
+  class Service::DurableService < Service::DiskService
     BLOB = "#{DurableSqlite::Host::DIR}/blob"
 
-    def initialize(public: false, **) = @public = public
+    def initialize(public: false, **) = super(root: "/", public: public)
 
     def upload(key, io, checksum: nil, **)
       instrument :upload, key: key, checksum: checksum do
@@ -31,6 +32,10 @@ module ActiveStorage
       instrument(:download_chunk, key: key, range: range) { read(key).byteslice(range) }
     end
 
+    def compose(source_keys, destination_key, **)
+      upload(destination_key, StringIO.new(source_keys.map { |key| read(key) }.join))
+    end
+
     def delete(key)
       instrument(:delete, key: key) { execute("DELETE FROM durable_files WHERE key = ?", key) }
     end
@@ -46,6 +51,9 @@ module ActiveStorage
         payload[:exist] = execute("SELECT 1 FROM durable_files WHERE key = ?", key)["rows"].any?
       end
     end
+
+    # There are no paths; DiskController passes this on to DurableStorage::FileServer#serve_file.
+    def path_for(key) = key
 
     private
       def execute(sql, *binds) = DurableSqlite::Host.query(sql, binds, false)

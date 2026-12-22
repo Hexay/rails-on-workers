@@ -1,8 +1,5 @@
 require_relative "boot"
 
-require "wasmify/rails/shim"
-require "stdlib_ipaddr" if on_wasm?
-
 require "rails"
 # Pick the frameworks you want:
 require "active_model/railtie"
