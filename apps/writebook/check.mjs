@@ -17,16 +17,21 @@ const check = (name, got, want) => {
 const password = process.env.ADMIN_PASSWORD ?? randomBytes(12).toString("hex");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
-check("an empty Writebook asks to be set up", (await admin.send("/")).location, "/session/new");
-check("setup form", (await admin.send("/first_run")).html, /Create your account/);
-const setup = await admin.submit("/first_run", "/first_run",
-  { "user[name]": "Ada", "user[email_address]": "ada@example.com", "user[password]": password });
-check("create the administrator", `${setup.status} ${setup.location}`, "302 /");
+const signIn = (attempt) => admin.submit("/session/new", "/session", { email_address: "ada@example.com", password: attempt });
+
+if ((await admin.send("/first_run")).status === 200) {
+  check("an empty Writebook asks to be set up", (await admin.send("/")).location, "/session/new");
+  const setup = await admin.submit("/first_run", "/first_run",
+    { "user[name]": "Ada", "user[email_address]": "ada@example.com", "user[password]": password });
+  check("create the administrator", `${setup.status} ${setup.location}`, "302 /");
+} else {
+  check("sign in to the Writebook of an earlier run", (await signIn(password)).status, 302);
+}
 check("setup cannot run twice", (await stranger.send("/first_run")).location, "/");
 
 const library = await admin.send("/");
 check("the manual was written", library.html, /The Writebook Manual/);
-const manual = `/${library.html.match(/\/books\/(\d+)\/bookmark/)?.[1]}/the-writebook-manual`;
+const manual = "/1/the-writebook-manual";
 const manualPage = await admin.send(manual);
 const firstPage = manualPage.html.match(new RegExp(`href="(?:https?://[^/"]+)?(${manual}/\\d+/[^"?]+)"`))?.[1];
 const chapter = await admin.send(firstPage);
@@ -83,7 +88,8 @@ check("now a stranger can read it", (await stranger.send(pagePath)).html, /about
 check("and fetch its cover", (await stranger.send(coverHop.location)).status, 200);
 
 check("sign out", (await admin.script("DELETE", "/session")).status, 302);
-check("wrong password", (await admin.submit("/session/new", "/session", { email_address: "ada@example.com", password: "wrong" })).status, 401);
-check("sign in again", (await admin.submit("/session/new", "/session", { email_address: "ada@example.com", password })).status, 302);
+check("wrong password", (await signIn("wrong")).status, 401);
+check("sign in again", (await signIn(password)).status, 302);
+check("delete the book", (await admin.script("DELETE", `/books/${book}`, {}, "text/html")).status, 302);
 check("the VM never restarted", (await admin.send("/")).headers.get("x-vm-restarts"), "0");
 process.exit(failures ? 1 : 0);

@@ -22,6 +22,8 @@ fi
 cd app
 rm -f Gemfile Gemfile.lock
 cp /work/gemfile/* .
+HEADERS=/usr/local/include/ruby-3.4.0
+[ ! -d $HEADERS.host ] || mv $HEADERS.host $HEADERS # moved away below by an earlier run
 bundle install
 [ -f config/wasmify.yml ] || bin/rails wasmify:install
 # bigdecimal and racc are not in the 3.4 stdlib; erb's and racc's C exts fail to cross-build and have Ruby fallbacks
@@ -39,7 +41,7 @@ rm -rf "$WASMIFY"/shims/{nokogiri,nokogiri.rb,rails-html-sanitizer.rb}
 cp /work/nokogiri/extconf.rb "$(bundle show nokogiri)/ext/nokogiri/extconf.rb"
 
 # gotcha: mkmf prefers host headers at the cross ruby's prefix (/usr/local) over $top_srcdir, breaking every gem ext
-[ -d /usr/local/include/ruby-3.4.0 ] && mv /usr/local/include/ruby-3.4.0 /usr/local/include/ruby-3.4.0.host
+mv $HEADERS $HEADERS.host
 
 # gotcha: rbwasm's cache ignores source patches and linker flags, so drop its Ruby when either changes
 STACK_SIZE="${WASM_STACK_SIZE:-4194304}"
