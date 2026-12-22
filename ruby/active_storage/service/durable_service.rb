@@ -19,6 +19,8 @@ module ActiveStorage
         File.binwrite(BLOB, data)
         error = host_file("store_file", key)["error"]
         raise DurableSqlite::HostError, error if error
+        # one request may store many files, such as an app's sample content
+        WorkerBridge.collect_bulk(data.bytesize)
       end
     end
 

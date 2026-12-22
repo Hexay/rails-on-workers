@@ -1,19 +1,21 @@
 // Use a new, empty Writebook the way its first visitors would. usage: node apps/writebook/check.mjs base-url
-// It creates the administrator's account, so never run it against a Writebook someone is about to set up.
+// It creates the administrator, ada@example.com with $ADMIN_PASSWORD, so never run it against someone else's Writebook.
 import { randomBytes } from "node:crypto";
 import { visitor } from "../../tools/visitor.mjs";
 
 const base = process.argv[2];
+const admin = visitor(base);
+const stranger = visitor(base);
 let failures = 0;
+let memory = "";
 const check = (name, got, want) => {
   const ok = want instanceof RegExp ? want.test(got) : got === want;
   failures += !ok;
+  if (admin.memory() !== memory) console.log(`     Ruby memory ${memory = admin.memory()} MiB`);
   console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok ? "" : `: ${String(got).slice(0, 300)} (want ${want})`}`);
 };
-const password = randomBytes(12).toString("hex");
+const password = process.env.ADMIN_PASSWORD ?? randomBytes(12).toString("hex");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
-const admin = visitor(base);
-const stranger = visitor(base);
 
 check("an empty Writebook asks to be set up", (await admin.send("/")).location, "/session/new");
 check("setup form", (await admin.send("/first_run")).html, /Create your account/);
@@ -83,7 +85,5 @@ check("and fetch its cover", (await stranger.send(coverHop.location)).status, 20
 check("sign out", (await admin.script("DELETE", "/session")).status, 302);
 check("wrong password", (await admin.submit("/session/new", "/session", { email_address: "ada@example.com", password: "wrong" })).status, 401);
 check("sign in again", (await admin.submit("/session/new", "/session", { email_address: "ada@example.com", password })).status, 302);
-const last = await admin.send("/");
-check("the VM never restarted", last.headers.get("x-vm-restarts"), "0");
-console.log(`Ruby memory ${last.headers.get("x-wasm-mib")} MiB`);
+check("the VM never restarted", (await admin.send("/")).headers.get("x-vm-restarts"), "0");
 process.exit(failures ? 1 : 0);

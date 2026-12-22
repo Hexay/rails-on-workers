@@ -5,6 +5,9 @@ module WorkerEnvironment
 
   def self.apply(config)
     config.enable_reloading = false
+    config.eager_load = true
+    # it would parse every time zone into the snapshot; they ship as files and load on first use
+    config.before_eager_load { |app| app.config.eager_load_namespaces.delete(TZInfo) }
     # Cloudflare terminates TLS, and the request URL already has the right scheme
     config.assume_ssl = false
     config.force_ssl = false

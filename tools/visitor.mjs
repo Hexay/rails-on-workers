@@ -13,6 +13,7 @@ export function visitor(base) {
   const cookie = () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
 
   let csrfToken = "";
+  let memory = null;
 
   // Like the page's JavaScript would: any method, with the CSRF token of the last page seen.
   const script = (method, path, fields = {}, accept = "text/vnd.turbo-stream.html") =>
@@ -26,6 +27,7 @@ export function visitor(base) {
       const [, name, value] = line.match(/^([^=]+)=([^;]*)/);
       if (value) cookies.set(name, value); else cookies.delete(name);
     }
+    memory = res.headers.get("x-wasm-mib") ?? memory;
     const location = res.headers.get("location");
     const bytes = Buffer.from(await res.arrayBuffer());
     const html = bytes.toString();
@@ -36,14 +38,14 @@ export function visitor(base) {
   // Submit the form whose action is `action` as found on `page`; Rails gives each form its own CSRF token.
   async function submit(page, action, fields = {}) {
     const { html } = await send(page);
-    const form = [...html.matchAll(/<form[^>]*action="([^"]*)"[^>]*>(.*?)<\/form>/gs)].find((m) => m[1] === action);
+    const form = [...html.matchAll(/<form[^>]*action="([^"]*)"[^>]*>(.*?)<\/form>/gs)].find((m) => m[1].replace(base, "") === action);
     if (!form) return { status: `no form for ${action} on ${page}`, html };
     const hidden = [...form[2].matchAll(/<input[^>]*type="hidden"[^>]*>/g)]
       .map(([tag]) => [tag.match(/name="([^"]*)"/)?.[1], tag.match(/value="([^"]*)"/)?.[1] ?? ""]);
     return send(action, { ...Object.fromEntries(hidden), ...fields });
   }
 
-  return { send, submit, script, cookie };
+  return { send, submit, script, cookie, memory: () => memory }; // MiB of Ruby's memory at the last reply
 }
 
 export const accountForm = (email, password, confirmation = password) =>

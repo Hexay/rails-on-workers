@@ -20,8 +20,13 @@ require "durable_storage"
 require "snapshot_warmup"
 DurableStorage.install
 
-# the default one waits on a thread
-Turbo::ThreadDebouncer.debouncer_class = Turbo::ImmediateDebouncer if defined?(Turbo)
+# it waits on a thread; Turbo::ImmediateDebouncer does the same as this but only exists in newer versions
+if defined?(Turbo)
+  Turbo::Debouncer.class_eval do
+    def debounce = yield
+    def wait = nil
+  end
+end
 
 # RubyGems' `require` activates default gems from their spec files, which the Worker does not have.
 # Without this table it searches $LOAD_PATH, which already contains every gem.
