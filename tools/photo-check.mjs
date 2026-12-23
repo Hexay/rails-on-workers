@@ -38,7 +38,10 @@ export async function checkPhoto({ browser, check, base, email, password, title 
   await browser.evaluate(`document.querySelector("[name=email_address]").value = ${JSON.stringify(email)};
     document.querySelector("[name=password]").value = ${JSON.stringify(password)};
     document.querySelector("[name=password]").form.requestSubmit()`);
-  await browser.until('document.body.textContent.includes("Sign out")');
+  // the app allows 10 sign-ins in 3 minutes, and tools/app-check.mjs uses up several
+  const outcome = '["Sign out", "Try again later"].find((text) => document.body.textContent.includes(text))';
+  await browser.until(`!!${outcome}`);
+  check("browser signs in", await browser.evaluate(outcome), "Sign out");
   // the socket opens after application.js has run, but this page has none, so wait for Turbo and its listener
   await open("/posts", '!!window.Turbo && document.readyState === "complete" && !!document.querySelector("input[type=file]")');
   const chosen = await browser.evaluate(`(${choosePhoto})(${JSON.stringify(title)})`);
