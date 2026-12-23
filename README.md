@@ -43,7 +43,7 @@ or direct uploads. Its system tests and one file that tests libvips are not run.
 ## Try it
 
 You need Node 22, Docker, rsync, and a Cloudflare account to deploy. The checks also need Chromium. The first image
-build compiles Ruby and takes a while; later ones reuse it.
+build compiles Ruby, which took 24 minutes on 4 cores and about 5 GB of disk; later ones reuse it.
 
     npm install
     tools/image/build.sh      # the Ruby image; again only when gems change

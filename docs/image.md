@@ -8,7 +8,12 @@
 - `Gemfile.lock`: what was installed. Copy it next to the app's `Gemfile` to get the same versions next time
 
 The container is kept, so a later build reuses its packages and compiled Ruby. Remove it with
-`docker rm rails-on-workers-build` to start over. `BUILD_HOST=name` runs the build on another machine over ssh.
+`docker rm rails-on-workers-build` to start over. Do that too before building from a second clone, as the container
+writes to the folder it was created for. `BUILD_HOST=name` runs the build on another machine over ssh.
+
+The container runs as root, so its files in `build/docker` belong to root. To delete them without `sudo`:
+
+    docker run --rm -v "$PWD/build:/b" ruby:3.4-bookworm rm -rf /b/docker
 
 ## What differs from wasmify-rails
 
