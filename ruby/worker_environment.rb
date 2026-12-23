@@ -11,8 +11,6 @@ module WorkerEnvironment
     # Cloudflare terminates TLS, and the request URL already has the right scheme
     config.assume_ssl = false
     config.force_ssl = false
-    # FIXME: Tags are not being reset right now
-    config.log_tags = []
     config.secret_key_base = PLACEHOLDER_SECRET
     config.cache_store = :durable_cache_store
     # error reports include it, and Rails 8.2 would run git to find it

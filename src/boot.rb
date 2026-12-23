@@ -69,7 +69,11 @@ module WorkerBridge
 
   def self.run_jobs(job)
     loop do
-      message = JSON.generate({ type: "done" }.merge(job.call || {}))
+      message = begin
+        JSON.generate({ type: "done" }.merge(job.call || {}))
+      ensure
+        $stdout.flush # Ruby buffers the log, and the buffer would become part of the snapshot
+      end
       @busy = false
       job = Fiber.yield(message)
     end

@@ -87,6 +87,7 @@ To run an app of your own, see [docs/apps.md](docs/apps.md).
 | `node tools/app-check.mjs URL` | Use a deployed demo from sign-up to deletion |
 | `node tools/upload-stress.mjs URL` | Whether a deployed demo's memory survives large uploads |
 | `tools/cold-start.sh URL` | Redeploy repeatedly and time the first requests |
+| `npx wrangler tail rails-on-workers-app` | Follow the Rails log of the deployed demo |
 | `tools/tail-one.sh URL` | CPU time and outcome of one live request |
 | `npm run verify -- /path` | Restore the snapshot in Node and request a page |
 | `node tools/snapshot/soak.mjs build/image/snapshot.wasm 3000 /posts` | Latency and memory growth over many requests |
