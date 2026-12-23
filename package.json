@@ -1,6 +1,7 @@
 {
   "name": "rails-on-workers",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev -c router/wrangler.jsonc -c wrangler.jsonc --local --port 8787",
@@ -9,7 +10,7 @@
     "verify:isolation": "node --no-warnings tools/snapshot/isolation.mjs build/image/snapshot.wasm",
     "verify:lazy": "node --no-warnings tools/snapshot/lazycheck.mjs build/image/snapshot.wasm",
     "check": "tools/check.sh",
-    "deploy": "npm run snapshot && npm run check &&wrangler deploy && wrangler deploy -c router/wrangler.jsonc"
+    "deploy": "npm run snapshot && npm run check && wrangler deploy && wrangler deploy -c router/wrangler.jsonc"
   },
   "dependencies": {
     "@ruby/3.4-wasm-wasi": "2.10.1",

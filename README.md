@@ -93,3 +93,7 @@ To run an app of your own, see [docs/apps.md](docs/apps.md).
 | `node tools/snapshot/heapstat.mjs build/image/snapshot.wasm` | What the snapshot's memory is spent on |
 
 `research/` has the notes on ruby.wasm and Workers that the design is based on.
+
+## Licence
+
+[MIT](LICENSE). Writebook is not part of this repository; the build fetches it from its own, under its own MIT licence.
