@@ -13,7 +13,7 @@ export async function openBrowser() {
   if (!chrome) throw new Error("no Chromium found");
   const profile = mkdtempSync(join(tmpdir(), "browser-check-"));
   // Ubuntu denies Chromium its sandbox without root; acceptable because only our own page is opened
-  const child = spawn(chrome, ["--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  const child = spawn(chrome, ["--headless", "--no-sandbox", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
   const port = await new Promise((resolve, reject) => {
     let log = "";
     child.stderr.on("data", (d) => { log += d; const m = log.match(/ws:\/\/127\.0\.0\.1:(\d+)/); if (m) resolve(m[1]); });
