@@ -1,0 +1,69 @@
+# Build each app from a clean clone and run its checks. The Ruby image takes most of the time, so it is cached until
+# something it is made of changes.
+name: check
+on:
+  push:
+    branches: [master]
+    paths-ignore: ["**.md", "research/**"]
+  pull_request:
+    paths-ignore: ["**.md", "research/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: demo, app: railsapp, out: build }
+          - { name: writebook, app: apps/writebook, out: build/apps/writebook }
+          - { name: redmine, app: apps/redmine, out: build/apps/redmine }
+    name: ${{ matrix.name }}
+    env:
+      APP: ${{ matrix.app }}
+      CHROME: /usr/bin/google-chrome
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      - id: image
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ matrix.out }}/image/ruby-bare.wasm
+            ${{ matrix.out }}/fs
+          key: image-${{ matrix.name }}-${{ hashFiles('tools/image/**', 'tools/strip.mjs', 'tools/extract-vfs.mjs', format('{0}/Gemfile*', matrix.app)) }}
+      - name: Build the Ruby image
+        if: steps.image.outputs.cache-hit != 'true'
+        run: tools/image/build.sh
+      - name: Keep the Ruby image
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ matrix.out }}/image/ruby-bare.wasm
+            ${{ matrix.out }}/fs
+          key: ${{ steps.image.outputs.cache-primary-key }}
+
+      - name: Check the demo
+        if: matrix.name == 'demo'
+        run: npm run snapshot && env -u APP npm run check
+      - name: Check the app
+        if: matrix.name != 'demo'
+        run: tools/app.sh ${{ matrix.name }} snapshot && tools/smoke.sh node "$APP/check.mjs" {}
+      - name: Run the app's own tests
+        if: matrix.name != 'demo'
+        run: tools/suite/run.sh ${{ matrix.name }}
+      - name: Show what failed
+        if: failure()
+        run: grep -ah -A8 "^FAIL" build/apps/*/suite/*.log | cut -c1-300 | head -n 200 || true

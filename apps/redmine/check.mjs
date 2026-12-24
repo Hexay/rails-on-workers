@@ -75,7 +75,8 @@ check("switch back", await speak("en"), "/my/account");
 
 check("delete the issue", (await admin.submit(issue.location, issue.location, { _method: "delete" })).status, 302);
 check("its file is gone", (await admin.send(attachment)).status, 404);
-check("sign out", (await admin.script("POST", "/logout", {}, "text/html")).location, "/");
+check("delete the project", (await admin.script("DELETE", project, { confirm: id }, "text/html")).location, "/admin/projects");
+check("sign out",(await admin.script("POST", "/logout", {}, "text/html")).location, "/");
 check("signed out", (await admin.send("/my/page")).location, "/login");
 
 console.log(failures ? `${failures} checks failed` : "all checks passed");
