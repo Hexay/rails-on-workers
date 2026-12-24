@@ -6,8 +6,7 @@ import { unpackMemory } from "./memory_image.mjs";
 
 // Attach a host to a snapshotted Ruby module. Nothing is initialized: _initialize and ruby_init already
 // ran at build time and their effects are in `memory` ({index, blob}, see memory_image.mjs) and the module's globals.
-// Synchronous so it can run in a Worker's global scope. Returns {vm, instance, host, configure, migrate, call, perform, cable};
-// `configure` must run once, outside global scope, before `call`.
+// Returns {vm, instance, host, configure, migrate, call, perform, cable}; `configure` must run once before `call`.
 export function restoreRuby(module, { memory, bridgeHandle, files, print = console.log }) {
   const decoder = new TextDecoder();
   const stdio = () => {

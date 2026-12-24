@@ -15,10 +15,19 @@ This is an experiment. It works, but read the [limits](#limits) before relying o
   [Try it](https://rails-on-workers.hexay123.workers.dev); what you post is deleted after a day.
 - **[Writebook](https://github.com/basecamp/writebook)** (`apps/writebook/`, Rails 8.2 from the main branch): an
   existing app from 37signals, built from its own repository. Its code is unchanged; a few config files are laid over it.
+- **[Redmine 7](https://www.redmine.org)** (`apps/redmine/`, Rails 8.1): a large, long-lived project tracker, with
+  issues, wiki, attachments, Gantt charts and PDF export. Its code is unchanged too. What does not work: LDAP,
+  webhooks, mail, repositories, thumbnails, images in PDFs, and plugins or themes added after the build.
 
-Of Writebook's own tests, 556 pass inside this runtime and none fail unexpectedly. Another 9 cannot pass here, each
-[listed with its reason](apps/writebook/unsupported_tests.json): they need threads, a second process, image resizing
-or direct uploads. Its system tests and one file that tests libvips are not run.
+Both apps' own tests run inside this runtime. Tests that cannot pass here are listed with the reason, and none of
+the others fail:
+
+| App | Pass | Cannot pass here |
+|---|---|---|
+| Writebook | 556 | [9](apps/writebook/unsupported_tests.json): threads, a second process, image resizing, direct uploads |
+| Redmine | 5,677 | [94, and one file](apps/redmine/unsupported_tests.json): mostly LDAP and webhooks |
+
+System tests, which need a browser, and one Writebook file that tests libvips are not run.
 
 ## How it works
 
@@ -27,8 +36,8 @@ or direct uploads. Its system tests and one file that tests libvips are not run.
    See [image](docs/image.md).
 2. **Snapshot** (`tools/snapshot/`): Node boots the app, runs its migrations and visits some pages. The memory of
    that process is then compressed into a file, and its globals are written into the WebAssembly module.
-3. **App Worker** (`src/worker.mjs`): unpacks the memory while the Worker starts, without running any Ruby. A Durable
-   Object hosts Rails together with its SQLite database.
+3. **App Worker** (`src/worker.mjs`): a Durable Object that hosts Rails together with its SQLite database. Its first
+   request unpacks the saved memory.
 4. **Router Worker** (`src/router.mjs`): the public address. It is a few hundred bytes, serves the compiled assets
    itself, and passes everything else to the Durable Object.
 
@@ -61,18 +70,17 @@ To run an app of your own, see [docs/apps.md](docs/apps.md).
 
 ## Limits
 
-- **Memory.** A Worker gets 128 MB, and Ruby's memory never shrinks. The demo starts at about 60 MiB and Writebook at
-  92. After several uploads of almost 3 MB each, Writebook went past the limit and Cloudflare restarted it from the
-  snapshot. No upload was lost in that test, but a request running at that moment could be.
+- **Memory.** A Worker gets 128 MB, and Ruby's memory never shrinks. The demo starts at 60 MiB, Writebook at 80 and
+  Redmine at 90. With repeated uploads of almost 3 MB, Writebook levels off at 94 MiB; with PDFs as well, Redmine does at
+  114. An app that goes past the limit is restarted from the snapshot, and a request running at that moment is lost.
 - **One at a time.** All requests of an app go to one Durable Object, which handles them in turn.
-- **Cold starts.** The first request after a quiet period takes over half a second, nearly all of it Cloudflare
-  loading the Worker.
-- **Startup limit.** Cloudflare allows 1 second. Two Writebook deployments took 320 and 620 ms.
+- **Cold starts.** The first request in a new Worker takes about half a second. For the demo, 0.2 seconds of that is
+  unpacking the memory and answering; the rest is Cloudflare loading the Worker.
 - **Uploads** are limited to 3 MiB per request.
 - **No outgoing connections** from Ruby, so no `Net::HTTP`, and no Action Mailer.
 - **No threads and no other programs**, so no image variants. `Timeout.timeout` does not interrupt anything.
 - **Times in the log** read 0 ms: a Worker's clock stands still while code runs. `tools/tail-one.sh` shows the real CPU time.
-- **Gems with native code** must compile for WebAssembly. Nokogiri, bcrypt and Redcarpet do.
+- **Gems with native code** must compile for WebAssembly. Nokogiri, bcrypt, Redcarpet and Commonmarker (Rust) do.
 - **Keys in the snapshot.** A gem that keeps a key derived from `secret_key_base` would keep the one from build time,
   which is in this repository. The build looks for such keys and stops if it finds one.
 - **Hash seed.** Ruby's is part of the snapshot, so it is the same in every copy.
@@ -99,4 +107,5 @@ To run an app of your own, see [docs/apps.md](docs/apps.md).
 
 ## Licence
 
-[MIT](LICENSE). Writebook is not part of this repository; the build fetches it from its own, under its own MIT licence.
+[MIT](LICENSE). Writebook (MIT) and Redmine (GPL v2) are not part of this repository; the build fetches each from its own,
+under its own licence.

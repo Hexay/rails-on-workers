@@ -1,6 +1,6 @@
 # Running another app
 
-An app stays in its own repository. `apps/<name>/` holds what is needed to run it here; `apps/writebook/` is the example.
+An app stays in its own repository. `apps/<name>/` holds what is needed to run it here. `apps/writebook/` is the simple example, `apps/redmine/` the large one.
 
 | File | Content |
 |---|---|
@@ -10,7 +10,8 @@ An app stays in its own repository. `apps/<name>/` holds what is needed to run i
 | `config/environments/wasm.rb` | Loads the app's production settings, then calls `WorkerEnvironment.apply(config)` |
 | `config/worker.rb` | `SnapshotWarmup.paths`: pages to visit before the snapshot, so that their code is loaded |
 | `worker.mjs`, `wrangler.jsonc`, `router.jsonc` | The two Workers |
-| `unsupported_tests.json` | Tests of the app that cannot pass here, with the reason |
+| `unsupported_tests.json` | Tests, or whole test files, of the app that cannot pass here, with the reason |
+| `suite.rb` | Optional: settings that the app's tests expect |
 
 Then:
 
@@ -30,6 +31,11 @@ storage of this runtime.
 If the first visitor can claim an administrator account, as in Writebook, deploy the two Workers by hand instead: first
 `wrangler.jsonc`, then the secret, then `router.jsonc`, which makes the app public. Set up the account right after that.
 
+A new address works on some of Cloudflare's servers before others, so for up to a minute the setup itself can fail. An
+app that starts with a well-known password should therefore not be public yet. `apps/redmine/deploy.sh` deploys the
+router under a random name, closes Redmine there, and only then creates the public address. `tools/app.sh <name> deploy`
+runs an app's own `deploy.sh` if it has one.
+
 ## When the snapshot build stops
 
 - **"still derived from the build-time secret"** names an object that kept a key. Clear it in `config/worker.rb`:
@@ -43,3 +49,9 @@ If the first visitor can claim an administrator account, as in Writebook, deploy
 `apps/writebook/check.mjs` uses a Writebook from its first setup to signing out. `browser-check.mjs` does the same for
 live updates in a browser, and `upload-stress.mjs` for memory. All three sign in as an administrator that `check.mjs`
 creates, so they are only for a deployment of your own.
+
+## Checking Redmine
+
+`apps/redmine/check.mjs` uses a Redmine from its first sign-in on, and `stress.mjs` prints how its memory grows over
+large uploads, PDFs and languages. Both need `ADMIN_PASSWORD`, which `deploy.sh` leaves in
+`.wrangler/redmine-admin-password`.

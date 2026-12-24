@@ -27,6 +27,7 @@ snapshot() {
 case "${2:-}" in
   snapshot) snapshot ;;
   dev) cd "$ROOT" && tools/dev-secret.sh "$APP" && npx wrangler dev -c "$APP/router.jsonc" -c "$APP/wrangler.jsonc" --local --port "${PORT:-8787}" ;;
-  deploy) cd "$ROOT" && npx wrangler deploy -c "$APP/wrangler.jsonc" && npx wrangler deploy -c "$APP/router.jsonc" ;;
+  deploy) if [ -x "$APP/deploy.sh" ]; then exec "$APP/deploy.sh"; fi
+    cd "$ROOT" && npx wrangler deploy -c "$APP/wrangler.jsonc" && npx wrangler deploy -c "$APP/router.jsonc" ;;
   *) echo "usage: $0 <name> snapshot|dev|deploy"; exit 2 ;;
 esac

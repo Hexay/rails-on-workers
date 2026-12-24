@@ -58,6 +58,9 @@ module SuiteRunner
     virtual = connection.virtual_tables.map(&:first)
     # emptying a search index's own shadow tables would corrupt it
     ordinary = connection.tables.reject { |table| virtual.any? { |name| table == name || table.start_with?("#{name}_") } }
+    versions = connection.pool.schema_migration.versions
+    @app_versions ||= versions
+    (versions - @app_versions).each { |version| connection.pool.schema_migration.delete_version(version) }
     connection.disable_referential_integrity do
       (virtual + ordinary - %w[schema_migrations ar_internal_metadata]).each do |table|
         connection.execute("DELETE FROM #{connection.quote_table_name(table)}")

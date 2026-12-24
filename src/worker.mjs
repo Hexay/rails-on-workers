@@ -7,8 +7,8 @@ import { treeFromBlob } from "./lazyfs.mjs";
 import { restoreRuby } from "./restore.mjs";
 import { RailsRuntime } from "./runtime.mjs";
 
-// Returns the Durable Object class of the app whose snapshot files these are, see src/demo.mjs. Call it in global
-// scope: instantiating the snapshot restores an already-booted Rails within the startup CPU allowance. No Ruby runs here.
+// Returns the Durable Object class of the app whose snapshot files these are, see src/demo.mjs. The first request in an
+// isolate restores the already-booted Rails.
 // Rails runs inside a Durable Object because its SQLite API is the only synchronous database on Workers.
 export function railsApp({ snapshot, memoryBlob, lazyIndex, lazyBlob, meta }) {
   const runtime = new RailsRuntime(() =>

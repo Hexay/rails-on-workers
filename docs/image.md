@@ -22,10 +22,14 @@ its input unchanged. An app that relies on `sanitize` would then serve any scrip
 `tools/image/nokogiri/build-libs.sh` compiles the libxml2 and libxslt versions that the gem pins, with the gem's own
 patches, and `extconf.rb` links them in.
 
+**A gem in Rust works.** Commonmarker, which Redmine renders Markdown with, is compiled as a static library and linked in like
+the C gems. `tools/image/commonmarker/` has its `extconf.rb` and stand-ins for the thread functions that Rust's
+standard library expects. The build installs Rust only if the `Gemfile` has this gem.
+
 **Less memory is reserved.** See "Memory" in [snapshot.md](snapshot.md).
 
-**Left out:** the native parts of `erb` and `racc`, which have Ruby versions, and `herb`, which Rails 8.2 only uses for
-a template engine that apps opt in to.
+**Left out:** the native parts of `erb` and `racc`, which have Ruby versions; `herb`, which Rails 8.2 only uses for
+a template engine that apps opt in to; and the `strscan` gem, which clashes with the one in Ruby 3.4.
 
 ## Gaps filled at run time
 

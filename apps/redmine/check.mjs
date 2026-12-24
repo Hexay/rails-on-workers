@@ -2,6 +2,7 @@
 // It gives the administrator the password $ADMIN_PASSWORD, so never run it against someone else's Redmine.
 import { randomBytes } from "node:crypto";
 import { visitor } from "../../tools/visitor.mjs";
+import { secure } from "./secure.mjs";
 
 const base = process.argv[2];
 const admin = visitor(base);
@@ -21,14 +22,9 @@ const signIn = (who, attempt) => who.submit("/login", "/login", { username: "adm
 
 check("a stranger sees the start page", (await stranger.send("/")).html, /Redmine/);
 check("a stranger cannot administer it", (await stranger.send("/admin")).location, "/login");
-if ((await signIn(admin, "admin")).status === 302) {
-  const changed = await admin.submit("/my/password", "/my/password",
-    { password: "admin", new_password: password, new_password_confirmation: password });
-  check("replace the well-known password", changed.location, "/my/account");
-} else {
-  check("sign in to the Redmine of an earlier run", (await signIn(admin, password)).status, 302);
-}
+await secure(base, admin, password);
 check("the well-known password is refused", (await signIn(stranger, "admin")).status, 200);
+check("nobody can register", (await stranger.send("/account/register")).location, "/");
 
 if (/action="\/admin\/default_configuration/.test((await admin.send("/admin")).html)) {
   check("load the default configuration", (await admin.submit("/admin", "/admin/default_configuration", { lang: "en" })).status, 302);

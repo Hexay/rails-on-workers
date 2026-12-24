@@ -24,6 +24,13 @@ Native Ruby reserves large sparse areas because untouched pages are free there; 
   contents behind and they would ship in the module.
 - Assets are compiled in a VM of their own (`tools/snapshot/build.mjs`), so their size does not end up in the snapshot.
 - Time zone definitions load on first use instead of being parsed into the heap.
+- The Ruby parser Prism loads on first use (`ruby/lazy_prism.rb`). Rails requires it, but only its error pages call it.
+- Migrations run in a VM that is thrown away. The snapshot gets the finished schema.
+- `SMALL_HEAP` in `tools/snapshot/boot_vm.mjs` makes Ruby collect garbage earlier and grow in smaller steps.
+- Uploaded files stay in JavaScript's memory, see [storage.md](storage.md).
+
+A large app can load more on demand. `apps/redmine/config/load_on_demand.rb` does so for languages, syntax highlighting
+and QR codes. Code that most visitors reach belongs in the snapshot: loaded later, it costs more memory.
 
 ## CPU
 
@@ -36,11 +43,17 @@ PBKDF2 key derivation runs in the host (`ruby/host_kdf.rb`), and the handle to `
 build time, because looking it up with `vm.eval` would compile the Ruby parser. Measure with
 `tools/snapshot/firstrequest.mjs`.
 
+## Startup
+
+The first request restores Ruby, not the Worker's global scope. Global scope has a CPU limit that is checked at each
+deployment, and unpacking the memory takes most of it: on 2026-12-24 Cloudflare accepted Redmine at 418 and 642 ms and
+refused the same files in between. Without the unpacking, startup took 55 to 158 ms for all three apps, and the demo's first
+request, 0.47 to 0.51 s, was no slower than before. `tools/cold-start.sh` measures both.
+
 ## Bundle size
 
-The cap is 64 MiB uncompressed, so the memory image ships as a zstd file and is unpacked in global scope
-(`src/memory_image.mjs`). On 2026-12-22 that took the bundle from 58 to 26 MiB. Reported startup time rose from
-114–243 ms to 255–379 ms, against a limit of 1 s, and cold requests took about as long as before.
+The cap is 64 MiB uncompressed, so the memory image ships as a zstd file (`src/memory_image.mjs`). On 2026-12-22 that
+took the bundle from 58 to 26 MiB.
 
 Dropping Bundler or framework test classes after boot was tried and saves nothing measurable.
 

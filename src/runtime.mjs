@@ -5,19 +5,18 @@ const vmSurvives = (e) =>
   e instanceof RbError && !(e instanceof RbFatalError) && !e.message.startsWith("Something went wrong in Ruby VM");
 
 // Owns the isolate's restored Ruby and replaces it if it crashes.
-// `restore` returns a fresh VM, see restoreRuby in restore.mjs. The first one is made immediately, in global scope.
+// `restore` returns a fresh VM, see restoreRuby in restore.mjs. The first run calls it: see "Startup" in docs/snapshot.md.
 export class RailsRuntime {
   #restore;
-  #ruby;
+  #ruby = null;
   #configured = false;
-  restarts = 0;
+  #restores = 0;
 
   constructor(restore) {
     this.#restore = restore;
-    this.#ruby = restore();
   }
 
-  get ruby() { return this.#ruby; }
+  get restarts() { return Math.max(0, this.#restores - 1); }
   get memoryMiB() { return this.#ruby ? this.#ruby.instance.exports.memory.buffer.byteLength / 2 ** 20 : 0; }
 
   // Run `work(ruby)` with `services`, the {db, broadcast} described at createHost in host.mjs.
@@ -26,7 +25,7 @@ export class RailsRuntime {
     if (!secretKeyBase) throw new Error("SECRET_KEY_BASE is not set; see README");
     if (!this.#ruby) {
       this.#ruby = this.#restore();
-      this.restarts++;
+      this.#restores++;
     }
     try {
       Object.assign(this.#ruby.host, services);
