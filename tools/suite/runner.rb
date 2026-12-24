@@ -11,20 +11,25 @@ module SuiteRunner
     Rails.application.env_config["action_dispatch.show_exceptions"] = :rescuable
     Rails.logger.level = :fatal
     ActiveRecord::Migration.verbose = false
+    ActionMailer::Base.delivery_method = :test if defined?(ActionMailer::Base)
     # nil lets ActiveJob::TestHelper install its own
     ActiveJob::Base._queue_adapter = nil
     # as good as the usual null_store, for rate limits that hold on to this object
     Rails.cache.define_singleton_method(:read_entry) { |*, **| nil }
-    configurations = Rails.configuration.active_storage.service_configurations
-    # fixtures name the usual "test" service
-    ActiveStorage::Blob.services = ActiveStorage::Service::Registry.new(configurations.merge("test" => configurations["durable"]))
+    apply_test_storage if defined?(ActiveStorage::Engine)
     # lazily, as the system test helper needs a browser driver
     Dir.glob("/rails/test/test_helpers/*.rb") { |path| Object.autoload(File.basename(path, ".rb").camelize, path) }
   end
 
+  # Fixtures name the usual "test" service.
+  def self.apply_test_storage
+    configurations = Rails.configuration.active_storage.service_configurations
+    ActiveStorage::Blob.services = ActiveStorage::Service::Registry.new(configurations.merge("test" => configurations["durable"]))
+  end
+
   def self.load_tests(files)
     WorkerBridge.install_secret("suite" * 20)
-    apply_test_settings
+    Dir.chdir("/rails")
     files.each { |file| require "/rails/#{file}" }
     # the adapter only has block transactions; without them Rails reloads the fixtures for each test
     ActiveSupport::TestCase.use_transactional_tests = false
@@ -62,7 +67,12 @@ module SuiteRunner
 
   def self.report(suite, name, result)
     status = result.skipped? ? "skip" : result.passed? ? "pass" : "fail"
-    { suite: suite.name, name: name, status: status, assertions: result.assertions,
-      message: result.failures.map { |f| "#{f.class}: #{f.message}\n#{Array(f.backtrace).grep(%r{/rails/|worker_runtime}).first(4).join("\n")}" }.join("\n") }
+    { suite: suite.name, name: name, status: status, assertions: result.assertions, message: result.failures.map { |f| describe(f) }.join("\n") }
+  end
+
+  # As valid UTF-8, because it becomes JSON.
+  def self.describe(failure)
+    places = Array(failure.backtrace).grep(%r{/rails/|worker_runtime}).first(4)
+    ["#{failure.class}: #{failure.message}", *places].map { |line| line.dup.force_encoding("UTF-8").scrub }.join("\n")
   end
 end

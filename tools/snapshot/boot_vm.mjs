@@ -14,6 +14,11 @@ const SMALL_HEAP = [
   "RUBY_GC_HEAP_FREE_SLOTS_MIN_RATIO=0.05",
   "RUBY_GC_HEAP_FREE_SLOTS_GOAL_RATIO=0.10",
   "RUBY_GC_HEAP_FREE_SLOTS_MAX_RATIO=0.30",
+  // bytes of strings and arrays allocated before the next collection
+  "RUBY_GC_MALLOC_LIMIT=4000000",
+  "RUBY_GC_MALLOC_LIMIT_MAX=4000000",
+  "RUBY_GC_OLDMALLOC_LIMIT=4000000",
+  "RUBY_GC_OLDMALLOC_LIMIT_MAX=8000000",
 ];
 
 // `publicDir`: a Directory to use as the app's public/ instead of the one on disk. `mounts`: more Directories, by name.

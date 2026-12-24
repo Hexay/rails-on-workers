@@ -24,7 +24,7 @@ const alarms = (now) => {
 };
 
 ruby(`$user = ->(name) { User.create!(email_address: name + "@example.com", password: "password1") }
-  $file = -> { ActionDispatch::Http::UploadedFile.new(filename: "a.gif", type: "image/gif", tempfile: DurableStorage::MemoryFile.new("GIF89a".b)) }
+  $file = -> { ActionDispatch::Http::UploadedFile.new(filename: "a.gif", type: "image/gif", tempfile: DurableStorage::UploadFile.create("GIF89a".b)) }
   old, young, gone = %w[old young gone].map(&$user)
   old.sessions.create!
   old.posts.create!(title: "by old", image: $file.call)

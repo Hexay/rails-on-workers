@@ -25,7 +25,7 @@ const mib = () => vm.instance.exports.memory.buffer.byteLength / 2 ** 20;
 const gif = Buffer.concat([Buffer.from("GIF89a"), randomBytes(2 * 2 ** 20 - 6)]);
 vm.host.directory.contents.get("request_body").data = new Uint8Array(gif);
 ruby(`$user = User.create!(email_address: "a@example.com", password: "password1")
-  $file = ->(data = File.binread("/__host/request_body")) { ActionDispatch::Http::UploadedFile.new(filename: "a.gif", type: "image/gif", tempfile: DurableStorage::MemoryFile.new(data)) }
+  $file = ->(data = File.binread("/__host/request_body")) { ActionDispatch::Http::UploadedFile.new(filename: "a.gif", type: "image/gif", tempfile: DurableStorage::UploadFile.create(data)) }
   $post = ->(title, file) { $user.posts.create(title: title, image: file).errors.full_messages.join }`);
 
 for (let i = 1; i <= 10; i++) ruby(`$post.("p${i}", $file.call)`);

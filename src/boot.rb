@@ -102,19 +102,22 @@ module WorkerBridge
     end
     # Cloudflare always sets this header itself, so a client cannot forge it
     opts["REMOTE_ADDR"] = req["headers"]["cf-connecting-ip"] || "127.0.0.1"
-    opts["rack.multipart.tempfile_factory"] = DurableStorage::MemoryFile::FACTORY
+    opts["rack.multipart.tempfile_factory"] = DurableStorage::UploadFile::FACTORY
     Rack::MockRequest.env_for(req["url"], opts)
   end
 
   # Returns {status, headers}. Bodies travel as raw bytes in host files.
   def self.serve(req)
-    input = File.binread("/__host/request_body")
-    status, headers, body = Rails.application.call(rack_env(req, input: input))
-    size = input.bytesize
-    File.open("/__host/response_body", "wb") { |out| body.each { |chunk| size += out.write(chunk) } }
-    body.close if body.respond_to?(:close)
-    collect_bulk(size)
-    { status: status, headers: headers.to_a }
+    DurableStorage::RequestBody.open("/__host/request_body", "rb") do |input|
+      status, headers, body = Rails.application.call(rack_env(req, input: input))
+      size = input.size
+      File.open("/__host/response_body", "wb") { |out| body.each { |chunk| size += out.write(chunk) } }
+      body.close if body.respond_to?(:close)
+      collect_bulk(size)
+      { status: status, headers: headers.to_a }
+    end
+  ensure
+    DurableStorage::UploadFile.remove_all
   end
 
   BULK_BYTES = 2**20

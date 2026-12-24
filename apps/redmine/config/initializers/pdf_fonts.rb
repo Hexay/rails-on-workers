@@ -1,9 +1,6 @@
-require "/rails/lib/redmine/export/pdf"
-
 # The fonts of some languages are megabytes each, so only FreeSans and FreeMono are shipped, see config/worker.rb.
 module ShippedFonts
-  def SetFont(family, *rest) = super(shipped(family), *rest)
-  def set_font(family, *rest) = super(shipped(family), *rest)
+  def AddFont(family, *rest) = super(shipped(family), *rest)
 
   private
     def shipped(family)
@@ -15,4 +12,4 @@ module ShippedFonts
     end
 end
 
-Redmine::Export::PDF::ITCPDF.prepend(ShippedFonts)
+Rails.application.config.to_prepare { Redmine::Export::PDF::ITCPDF.prepend(ShippedFonts) }

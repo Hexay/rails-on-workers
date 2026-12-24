@@ -5,9 +5,9 @@ module DurableAttachments
 
   def diskfile
     path = super
-    if disk_filename.present? && !File.exist?(path) && (data = FILES.read(durable_key))
+    if disk_filename.present? && !File.exist?(path) && FILES.exist?(durable_key)
       FileUtils.mkdir_p(File.dirname(path))
-      File.binwrite(path, data)
+      FILES.copy_to(path, durable_key)
     end
     path
   end
@@ -18,7 +18,7 @@ module DurableAttachments
     def files_to_final_location
       uploaded = @temp_file
       super
-      FILES.write(durable_key, File.binread(diskfile)) if uploaded
+      FILES.write(durable_key, diskfile) if uploaded
     end
 
     def delete_from_disk!
@@ -31,4 +31,6 @@ module DurableAttachments
 end
 
 Rails.application.config.to_prepare { Attachment.prepend(DurableAttachments) }
-Rails.application.executor.to_complete { FileUtils.rm_rf(Attachment.storage_path) }
+# not whatever Attachment.storage_path is by then: only this directory is known to hold nothing but copies
+copies = Redmine::Configuration["attachments_storage_path"]
+Rails.application.executor.to_complete { FileUtils.rm_rf(copies) }

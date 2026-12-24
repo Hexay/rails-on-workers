@@ -12,9 +12,9 @@ module ActiveStorage
 
     def upload(key, io, checksum: nil, **)
       instrument :upload, key: key, checksum: checksum do
-        data = io.read
-        raise IntegrityError if checksum && OpenSSL::Digest::MD5.base64digest(data) != checksum
-        FILES.write(key, data)
+        FILES.write(key, io) do |copy|
+          raise IntegrityError if checksum && OpenSSL::Digest::MD5.file(copy).base64digest != checksum
+        end
       end
     end
 

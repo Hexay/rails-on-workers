@@ -1,14 +1,40 @@
-require "stringio"
+require "fileutils"
+require "securerandom"
 
 # Makes uploads and file responses work without a disk or threads. See docs/storage.md
 module DurableStorage
-  # Stands in for the Tempfile that Rack stores an uploaded file in.
-  class MemoryFile < StringIO
-    FACTORY = ->(_filename, _content_type) { new("".b) }
+  # Stands in for the Tempfile that Rack stores an uploaded file in. Files in /tmp are in JavaScript's memory, which
+  # shrinks again when they are gone; Ruby's never does.
+  class UploadFile < File
+    DIR = "/tmp/uploads"
+    FACTORY = ->(_filename, _content_type) { create }
+    @open = []
+
+    def self.create(data = "")
+      FileUtils.mkdir_p(DIR)
+      new("#{DIR}/#{SecureRandom.hex(8)}", "w+b").tap do |file|
+        @open << file
+        file.write(data)
+        file.rewind
+      end
+    end
+
+    # After each request; its files would otherwise stay until Ruby happens to collect them.
+    def self.remove_all
+      return if @open.empty?
+      @open.each(&:close).clear
+      FileUtils.rm_rf(DIR)
+    end
 
     def open = tap(&:rewind)
-    def path = nil
-    def close!(*) = truncate(0)
+    def close(_unlink = false) = super()
+    def close!(*) = close
+    alias unlink close!
+  end
+
+  class RequestBody < File
+    # Ruby allocates all of `length` first, and Rack asks for as much as it would accept.
+    def read(length = nil, *buffer) = super(length && length.clamp(0, [size - pos, 1].max), *buffer)
   end
 
   # Same as what Rails does for controller tests: stream into an unbounded queue on the current thread.
@@ -55,6 +81,9 @@ module DurableStorage
   def self.install
     ActionController::Live.prepend(ThreadlessLive)
     ActionController::Live::Buffer.queue_size = nil
+    # 1 MiB pieces, each copied a few times, leave holes in Ruby's memory
+    Rack::Multipart::Parser.send(:remove_const, :BUFSIZE)
+    Rack::Multipart::Parser.const_set(:BUFSIZE, 2**16)
     return unless defined?(ActiveStorage::Engine)
     ActiveStorage::DirectUploadsController.prepend(NoDirectUploads)
     ActiveStorage::DiskController.prepend(FileServer)

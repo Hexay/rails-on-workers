@@ -4,19 +4,24 @@ module DurableSqlite
     BLOB = "#{Host::DIR}/blob"
 
     class << self
-      def write(key, data)
+      # `source` is an IO or a path. It is copied piece by piece, so Ruby never holds the whole file.
+      def write(key, source)
         # Rails only opens a transaction at its first query, and this write is not one
         ActiveRecord::Base.lease_connection.materialize_transactions
-        File.binwrite(BLOB, data)
+        IO.copy_stream(source, BLOB)
+        yield BLOB if block_given? # to check what is about to be stored
         error = call("store_file", key)["error"]
         raise HostError, error if error
-        # one request may store many files, such as an app's sample content
-        WorkerBridge.collect_bulk(data.bytesize)
       end
 
       # Returns nil if there is no such file.
       def read(key)
         File.binread(BLOB) if call("load_file", key)["found"]
+      end
+
+      # Returns whether there is such a file.
+      def copy_to(path, key)
+        call("load_file", key)["found"].tap { |found| IO.copy_stream(BLOB, path) if found }
       end
 
       def delete(key) = execute("DELETE FROM durable_files WHERE key = ?", key)
