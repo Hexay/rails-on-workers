@@ -16,6 +16,32 @@ All but `save` replace what is there, so they ask for the app's name first. `--y
 only by you, and git ignores `backups/`. The app's `SECRET_KEY_BASE` is not in it: under a different one everybody has
 to sign in again, and columns that Rails encrypted with a key derived from it cannot be read.
 
+## Every day
+
+`tools/backup/daily.sh demo writebook` saves the named apps to `backups/daily/` and keeps the newest 14 files of each
+(`KEEP=30` for more). Old files go only after a new one was saved. An app that fails gets a second try ten minutes
+later, and the exit status says whether every app was saved. It needs a machine that is logged in to Cloudflare.
+
+As a systemd user timer, in `~/.config/systemd/user/`:
+
+```ini
+# rails-backup.service
+[Service]
+Type=oneshot
+ExecStart=/path/to/rails-on-workers/tools/backup/daily.sh demo writebook
+
+# rails-backup.timer
+[Timer]
+OnCalendar=*-*-* 04:40:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Then `systemctl --user enable --now rails-backup.timer`, and `loginctl enable-linger` to run it while you are logged
+out. `journalctl --user -u rails-backup` shows how it went.
+
 ## After an app was deleted
 
 Rewinding needs the app to exist, as Cloudflare keeps the history with it. A saved file does not: deploy the app again,
