@@ -1,9 +1,10 @@
 // A site visitor with a cookie jar, for tools/app-check.mjs and tools/browser-check.mjs.
-// A File among the fields makes the form multipart, as in a browser.
+// A File among the fields makes the form multipart, as in a browser. An array sends its field once per element.
 function encode(fields) {
-  if (!Object.values(fields).some((value) => value instanceof File)) return new URLSearchParams(fields);
+  const entries = Object.entries(fields).flatMap(([name, value]) => [value].flat().map((one) => [name, one]));
+  if (!entries.some(([, value]) => value instanceof File)) return new URLSearchParams(entries);
   const form = new FormData();
-  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  for (const [name, value] of entries) form.append(name, value);
   return form;
 }
 

@@ -8,6 +8,8 @@ require "wasmify/rails/shim"
 require "no_network"
 require "stdlib_gaps"
 require "rails"
+require "lazy_prism"
+LazyPrism.install
 require "active_record"
 require "durable_sqlite"
 require "placeholder_keys"
@@ -56,6 +58,9 @@ module WorkerBridge
   # The default migrations path is relative to the working directory, which is "/" here.
   def self.migrate
     ActiveRecord::MigrationContext.new(Rails.root.join("db/migrate").to_s).migrate
+    # migrations may use the app's models, which then remember columns that later ones change; no restart follows here
+    ActiveRecord::Base.schema_cache.clear!
+    ActiveRecord::Base.descendants.reject(&:abstract_class?).each(&:reset_column_information)
     nil
   end
 

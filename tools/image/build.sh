@@ -24,6 +24,7 @@ start() {
   rsync -a --delete --include='Gemfile*' --exclude='*' "$ROOT/$APP/" "$REMOTE/gemfile/"
   rsync -a --delete "$HERE/patches/" "$REMOTE/patches/"
   rsync -a --delete "$HERE/nokogiri/" "$REMOTE/nokogiri/"
+  rsync -a --delete "$HERE/commonmarker/" "$REMOTE/commonmarker/"
   local limits="--cpus $JOBS --cpu-shares 512 --memory 10g -e JOBS=$JOBS"
   local run="docker run --name $NAME $limits -v \"\$PWD\":/work ruby:3.4-bookworm bash /work/build.sh"
   # a stopped container is started again, as it already has the packages and gems

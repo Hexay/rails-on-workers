@@ -39,6 +39,8 @@ module DurableSqlite
   end
 end
 
+require "durable_sqlite/files"
+
 # Not in an on_load hook: the railtie's own hook establishes the connection first and needs the adapter known.
 ActiveRecord::ConnectionAdapters.register(
   "durable_sqlite",

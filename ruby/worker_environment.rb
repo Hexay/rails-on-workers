@@ -18,8 +18,21 @@ module WorkerEnvironment
 
     apply_jobs(config) if config.respond_to?(:active_job)
     apply_cable(config) if config.respond_to?(:action_cable)
-    config.action_mailer.delivery_method = :null if config.respond_to?(:action_mailer)
+    apply_mail(config) if config.respond_to?(:action_mailer)
     apply_storage(config) if config.respond_to?(:active_storage)
+  end
+
+  # Nothing can be sent, so nothing is written either: that would load the mail gem's large parsers.
+  def self.apply_mail(config)
+    config.action_mailer.delivery_method = :null
+    config.before_eager_load { |app| app.config.eager_load_namespaces.delete(ActionMailer) }
+    config.after_initialize { ActionMailer::MessageDelivery.prepend(UnsentMail) }
+  end
+
+  module UnsentMail
+    %i[deliver_now deliver_now! deliver_later deliver_later!].each do |name|
+      define_method(name) { |*args| super(*args) unless @mailer_class.delivery_method == :null }
+    end
   end
 
   def self.apply_jobs(config)

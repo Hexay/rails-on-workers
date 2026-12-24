@@ -24,7 +24,7 @@ fetch_gem ruby2_keywords-0.0.5
 rm -rf "${WORK:?}/suite_app" "${WORK:?}/suite"
 mkdir -p "$LOGS"
 cp -r "$WORK/app" "$TREE"
-read -r _ COMMIT < "$ROOT/apps/$NAME/upstream"
+read -r _ COMMIT _ <"$ROOT/apps/$NAME/upstream"
 git --git-dir="$WORK/upstream.git" archive "$COMMIT" test | tar -x -C "$TREE"
 
 [ $# -gt 0 ] || mapfile -t FILES < <(cd "$TREE" && find test -name '*_test.rb' -not -path 'test/system/*' -not -name 'vips_*' | sort)

@@ -14,7 +14,7 @@ mkdir -p "$(dirname "$LOG")"
 STATE="$(mktemp -d)"
 
 cd "$ROOT"
-[ -f .dev.vars ] || (umask 077; echo "SECRET_KEY_BASE=$(openssl rand -hex 64)" > .dev.vars)
+tools/dev-secret.sh "${APP:-.}"
 WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true setsid npx wrangler dev "${CONFIGS[@]}" --local --port "$PORT" --persist-to "$STATE" > "$LOG" 2>&1 < /dev/null &
 PID=$!
 trap 'kill -TERM -- -$PID 2>/dev/null; wait $PID 2>/dev/null; rm -rf "$STATE"' EXIT

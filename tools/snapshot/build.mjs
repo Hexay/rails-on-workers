@@ -19,17 +19,18 @@ const module = await WebAssembly.compile(exportMutableGlobals(original));
 
 let t = performance.now();
 const lap = () => { const ms = performance.now() - t; t = performance.now(); return `${(ms / 1000).toFixed(1)} s`; };
-// in its own VM: compiling reads every asset, and the memory that takes would stay in the snapshot
-const compiler = await bootVm(module, { fsRoot, appDir, bootFile });
-compiler.work("SnapshotWarmup.start_asset_compilation");
-console.log(`assets compiled in ${lap()}`);
+// in a VM of their own: the memory that compiling assets and migrating take would stay in the snapshot
+const preparer = await bootVm(module, { fsRoot, appDir, bootFile });
+preparer.work("SnapshotWarmup.start_asset_compilation");
+preparer.work("WorkerBridge.start_migrate");
+const schema = preparer.host.db.dumpSchema();
+console.log(`assets compiled and database migrated in ${lap()}`);
 
-const { vm, instance, host, publicDir, work } = await bootVm(module, { fsRoot, appDir, bootFile, publicDir: compiler.publicDir });
-work("WorkerBridge.start_migrate");
-const schema = host.db.dumpSchema(); // before the warm-up can leave rows
+const { vm, instance, publicDir, work } = await bootVm(module, { fsRoot, appDir, bootFile, schema, publicDir: preparer.publicDir });
 work("SnapshotWarmup.start");
 const bridge = vm.eval("WorkerBridge"); // its handle outlives the build, see src/restore.mjs
 const loadedJson = vm.eval(`require "json"; $LOADED_FEATURES.to_json`).toString();
+const gemFiles = JSON.parse(vm.eval("SnapshotWarmup.gem_files.to_json").toString());
 vm.eval("GC.start");
 const globals = new Map();
 for (const g of listGlobals(parseSections(original)).filter((g) => g.mutable)) {
@@ -41,7 +42,7 @@ work("SnapshotWarmup.start_secret_check");
 console.log(`no keys left from the build-time secret, checked in ${lap()}`);
 
 writeFileSync(`${out}.loaded.json`, loadedJson);
-const lazy = packLazyFiles(resolve(fsRoot), resolve(appDir), JSON.parse(loadedJson));
+const lazy = packLazyFiles(resolve(fsRoot), resolve(appDir), JSON.parse(loadedJson), gemFiles);
 writeFileSync(sibling("lazyfs.bin"), lazy.blob);
 writeFileSync(sibling("lazyfs.json"), JSON.stringify(lazy.index));
 const published = writePublicDir(publicDir, resolve(out, "../../public"));

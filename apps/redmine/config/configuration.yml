@@ -1,0 +1,3 @@
+default:
+  # in memory; config/initializers/durable_attachments.rb keeps the files
+  attachments_storage_path: /tmp/attachments

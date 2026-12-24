@@ -14,6 +14,13 @@ if ! command -v wasm-opt >/dev/null; then
     libxslt1-dev binaryen clang >/dev/null
 fi
 
+export CARGO_HOME=/usr/local/cargo RUSTUP_HOME=/usr/local/rustup PATH="/usr/local/cargo/bin:$PATH"
+if grep -q commonmarker /work/gemfile/Gemfile && ! command -v cargo >/dev/null; then
+  apt-get update -qq
+  apt-get install -y -qq libclang-dev >/dev/null
+  curl -sSfL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --target wasm32-wasip1
+fi
+
 cd /work
 if [ ! -d app ]; then
   gem install rails -v "$RAILS_VERSION" --no-document
@@ -31,14 +38,20 @@ sed -i -E '/^  - (bigdecimal|nokogiri|racc)( |$)/d' config/wasmify.yml
 for gem in erb racc; do
   grep -q "^ - $gem$" config/wasmify.yml || sed -i "s/^ - websocket-driver$/ - websocket-driver\n - $gem/" config/wasmify.yml
 done
-# Rails 8.2 depends on it for a template engine that apps have to opt in to; native code only
-grep -q '^  - herb$' config/wasmify.yml || sed -i 's/^exclude_gems:$/exclude_gems:\n  - herb/' config/wasmify.yml
+# herb: Rails 8.2 depends on it for a template engine that apps have to opt in to; native code only
+# strscan: newer ones redefine a function of Ruby 3.4, which has its own copy of the gem
+for gem in herb strscan; do
+  grep -q "^  - $gem$" config/wasmify.yml || sed -i "s/^exclude_gems:$/exclude_gems:\n  - $gem/" config/wasmify.yml
+done
 
 # wasmify-rails stubs Nokogiri and with it Rails' HTML sanitizer, which then lets any HTML through. See docs/image.md
 WASMIFY="$(bundle show wasmify-rails)/lib/wasmify/rails"
 rm -rf "$WASMIFY"/shims/{nokogiri,nokogiri.rb,rails-html-sanitizer.rb}
 : > "$WASMIFY/patches/action_text.rb"
 cp /work/nokogiri/extconf.rb "$(bundle show nokogiri)/ext/nokogiri/extconf.rb"
+if COMMONMARKER="$(bundle show commonmarker 2>/dev/null)"; then
+  cp /work/commonmarker/extconf.rb "$COMMONMARKER/ext/commonmarker/extconf.rb"
+fi
 
 # gotcha: mkmf prefers host headers at the cross ruby's prefix (/usr/local) over $top_srcdir, breaking every gem ext
 mv $HEADERS $HEADERS.host

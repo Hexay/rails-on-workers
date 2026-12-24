@@ -14,3 +14,11 @@ class Dir
   # In memory, and gone with the VM. WASI has no permission bits, which the original checks.
   def self.tmpdir = "/tmp"
 end
+
+# For the same reason these are always false, and `send_file` would find nothing.
+[File.singleton_class, FileTest.singleton_class].each do |files|
+  files.class_eval do
+    def readable?(path) = exist?(path)
+    def writable?(path) = exist?(path)
+  end
+end

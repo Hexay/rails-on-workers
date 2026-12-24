@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
 
-const SKIP_GEMS = /^(mail|rdoc|rbs|irb|reline|net-imap|net-pop|net-smtp|thor|rake|minitest|test-unit|power_assert|debug|wasmify-rails|js)-\d/;
+const SKIP_GEMS = /^(rdoc|rbs|irb|reline|net-imap|net-pop|net-smtp|thor|rake|minitest|test-unit|power_assert|debug|wasmify-rails|js)-\d/;
 const STDLIB = "usr/local/lib/ruby/3.4.0";
 const SKIP_STDLIB = /^\/(bundler|bundled_gems|rubygems|rdoc|irb|reline|syntax_suggest|ruby_vm|mkmf|un|debug)(\/|\.rb$)/;
 
@@ -16,8 +16,9 @@ function walk(dir, visit, rel = "") {
   }
 }
 
-// Returns {index, blob, bytes}: the format is described in src/lazyfs.mjs, `bytes` is the unpacked size.
-export function packLazyFiles(fsRoot, appDir, loadedFeatures) {
+// `gemFiles`: paths of more files to ship. Returns {index, blob, bytes}: the format is described in src/lazyfs.mjs,
+// `bytes` is the unpacked size.
+export function packLazyFiles(fsRoot, appDir, loadedFeatures, gemFiles) {
   const loaded = new Set(loadedFeatures);
   const index = {};
   const chunks = [];
@@ -45,5 +46,6 @@ export function packLazyFiles(fsRoot, appDir, loadedFeatures) {
     }
   }
   addUnloaded(STDLIB, SKIP_STDLIB);
+  for (const path of gemFiles) add(path, join(fsRoot, path));
   return { index, blob: Buffer.concat(chunks), bytes };
 }

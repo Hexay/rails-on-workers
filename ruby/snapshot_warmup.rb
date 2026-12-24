@@ -3,9 +3,10 @@ module SnapshotWarmup
   FRAMEWORKS = /\A(Rack|Rails|Action[A-Z]\w+|Active[A-Z]\w+|AbstractController|Arel|Mime|I18n|TZInfo|Propshaft)(::|\z)/
   PATHS = %w[/up /__warmup_missing].freeze
 
-  # The app's own pages to visit, set in its config/worker.rb.
-  singleton_class.attr_accessor :paths
+  # Both are for an app's config/worker.rb to set: its own pages to visit, and files of gems to ship besides Ruby code.
+  singleton_class.attr_accessor :paths, :gem_files
   self.paths = []
+  self.gem_files = []
 
   # Runs in a VM of its own, see tools/snapshot/build.mjs. The next one finds the manifest in public/.
   def self.start_asset_compilation

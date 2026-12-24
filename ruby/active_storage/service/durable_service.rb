@@ -3,10 +3,10 @@ require "durable_sqlite"
 
 module ActiveStorage
   # Files as rows of the Durable Object's database, so nothing else has to be enabled. See docs/storage.md
-  # The table is made by `prepareInternalTables` in src/durable_db.mjs. A disk service because that gives it signed
-  # URLs to ActiveStorage::DiskController, where apps put their access checks; DurableStorage::FileServer answers them.
+  # A disk service because that gives it signed URLs to ActiveStorage::DiskController, where apps put their access checks;
+  # DurableStorage::FileServer answers them.
   class Service::DurableService < Service::DiskService
-    BLOB = "#{DurableSqlite::Host::DIR}/blob"
+    FILES = DurableSqlite::Files
 
     def initialize(public: false, **) = super(root: "/", public: public)
 
@@ -14,13 +14,7 @@ module ActiveStorage
       instrument :upload, key: key, checksum: checksum do
         data = io.read
         raise IntegrityError if checksum && OpenSSL::Digest::MD5.base64digest(data) != checksum
-        # Rails only opens a transaction at its first query, and this write is not one
-        ActiveRecord::Base.lease_connection.materialize_transactions
-        File.binwrite(BLOB, data)
-        error = host_file("store_file", key)["error"]
-        raise DurableSqlite::HostError, error if error
-        # one request may store many files, such as an app's sample content
-        WorkerBridge.collect_bulk(data.bytesize)
+        FILES.write(key, data)
       end
     end
 
@@ -39,32 +33,21 @@ module ActiveStorage
     end
 
     def delete(key)
-      instrument(:delete, key: key) { execute("DELETE FROM durable_files WHERE key = ?", key) }
+      instrument(:delete, key: key) { FILES.delete(key) }
     end
 
     def delete_prefixed(prefix)
-      instrument :delete_prefixed, prefix: prefix do
-        execute("DELETE FROM durable_files WHERE key >= ? AND key < ?", prefix, "#{prefix}\u{10FFFF}")
-      end
+      instrument(:delete_prefixed, prefix: prefix) { FILES.delete_prefixed(prefix) }
     end
 
     def exist?(key)
-      instrument :exist, key: key do |payload|
-        payload[:exist] = execute("SELECT 1 FROM durable_files WHERE key = ?", key)["rows"].any?
-      end
+      instrument(:exist, key: key) { |payload| payload[:exist] = FILES.exist?(key) }
     end
 
     # There are no paths; DiskController passes this on to DurableStorage::FileServer#serve_file.
     def path_for(key) = key
 
     private
-      def execute(sql, *binds) = DurableSqlite::Host.query(sql, binds, false)
-
-      def host_file(op, key) = JSON.parse(DurableSqlite::Host.call(op, key))
-
-      def read(key)
-        raise FileNotFoundError unless host_file("load_file", key)["found"]
-        File.binread(BLOB)
-      end
+      def read(key) = FILES.read(key) || raise(FileNotFoundError)
   end
 end
