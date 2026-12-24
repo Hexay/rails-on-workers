@@ -93,6 +93,7 @@ To run an app of your own, see [docs/apps.md](docs/apps.md).
 |---|---|
 | `npm run check` | All checks of the demo in parallel, including a browser |
 | `tools/app.sh writebook snapshot`, `dev`, `deploy` | Build, run or deploy another app |
+| `tools/backup.sh writebook save`, `load`, `rewind` | [Back up](docs/backup.md) a deployed app, or put it back to an earlier time |
 | `tools/suite/run.sh writebook` | Run that app's own tests in the wasm Ruby |
 | `node tools/app-check.mjs URL` | Use a deployed demo from sign-up to deletion |
 | `node tools/upload-stress.mjs URL` | Whether a deployed demo's memory survives large uploads |

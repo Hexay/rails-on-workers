@@ -39,7 +39,8 @@ export async function openBrowser() {
     const exited = new Promise((resolve) => child.on("exit", resolve));
     child.kill();
     await exited;
-    rmSync(profile, { recursive: true, force: true });
+    // Chromium's other processes may still be writing there
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   };
   for (const domain of ["Runtime", "Network", "Page"]) await command(`${domain}.enable`);
   const socketsOpened = () => events.filter((e) => e.method === "Network.webSocketCreated").length;

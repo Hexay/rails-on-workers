@@ -24,7 +24,7 @@ const CHECKS = [
   ["unless_exist", 'Rails.cache.write("u", 1); [Rails.cache.write("u", 2, unless_exist: true), Rails.cache.read("u")].inspect', "[false, 1]"],
   ["delete", '[Rails.cache.delete("u"), Rails.cache.delete("u"), Rails.cache.exist?("u")].inspect', "[true, false, false]"],
   ["counter", '[Rails.cache.increment("n"), Rails.cache.increment("n", 4), Rails.cache.decrement("n"), Rails.cache.read("n")].inspect', "[1, 5, 4, 4]"],
-  ["counter keeps its expiry", 'Rails.cache.increment("w", 1, expires_in: 0.05); sleep 0.03; Rails.cache.increment("w", 1, expires_in: 0.05); sleep 0.03; Rails.cache.increment("w", 1, expires_in: 0.05).to_s', "1"],
+  ["counter keeps its expiry", 'Rails.cache.increment("w", 1, expires_in: 1); sleep 0.6; Rails.cache.increment("w", 1, expires_in: 1); sleep 0.6; Rails.cache.increment("w", 1, expires_in: 1).to_s', "1"],
   ["cleanup drops expired entries", 'Rails.cache.write("x", 1, expires_in: 0.001); sleep 0.01; Rails.cache.cleanup; DurableSqlite::Host.query("SELECT COUNT(*) FROM durable_cache WHERE key = ?", ["x"], false)["rows"][0][0].to_s', "0"],
 ];
 

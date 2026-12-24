@@ -19,6 +19,7 @@ node --no-warnings tools/snapshot/cachecheck.mjs build/image/snapshot.wasm > "$O
 node --no-warnings tools/snapshot/storagecheck.mjs build/image/snapshot.wasm > "$OUT/storage" 2>&1 & PIDS[storage]=$!
 node --no-warnings tools/snapshot/expirycheck.mjs build/image/snapshot.wasm > "$OUT/expiry" 2>&1 & PIDS[expiry]=$!
 node --no-warnings tools/snapshot/logcheck.mjs build/image/snapshot.wasm > "$OUT/log" 2>&1 & PIDS[log]=$!
+node --no-warnings tools/backup/copycheck.mjs > "$OUT/copy" 2>&1 & PIDS[copy]=$!
 workerd > "$OUT/workerd" 2>&1 & PIDS[workerd]=$!
 
 FAILED=0

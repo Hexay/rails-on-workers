@@ -7,6 +7,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PORT="${PORT:-8787}"
 CONFIGS=(-c router/wrangler.jsonc -c wrangler.jsonc)
 [ -z "${APP:-}" ] || CONFIGS=(-c "$APP/router.jsonc" -c "$APP/wrangler.jsonc")
+[ -z "${ROUTER:-}" ] || CONFIGS[1]="$ROUTER" # another Worker in front of the app
 LOG="$ROOT/.wrangler/smoke-$PORT.log"
 BASE="http://127.0.0.1:$PORT"
 mkdir -p "$(dirname "$LOG")"

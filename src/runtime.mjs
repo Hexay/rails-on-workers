@@ -10,23 +10,19 @@ export class RailsRuntime {
   #restore;
   #ruby = null;
   #configured = false;
-  #restores = 0;
+  restarts = 0; // because of crashes, not of reset()
 
   constructor(restore) {
     this.#restore = restore;
   }
 
-  get restarts() { return Math.max(0, this.#restores - 1); }
   get memoryMiB() { return this.#ruby ? this.#ruby.instance.exports.memory.buffer.byteLength / 2 ** 20 : 0; }
 
   // Run `work(ruby)` with `services`, the {db, broadcast} described at createHost in host.mjs.
   // A failure is rethrown; the request is not retried since it may have had effects.
   run(services, secretKeyBase, work) {
     if (!secretKeyBase) throw new Error("SECRET_KEY_BASE is not set; see README");
-    if (!this.#ruby) {
-      this.#ruby = this.#restore();
-      this.#restores++;
-    }
+    this.#ruby ??= this.#restore();
     try {
       Object.assign(this.#ruby.host, services);
       if (!this.#configured) {
@@ -36,11 +32,16 @@ export class RailsRuntime {
       return work(this.#ruby);
     } catch (e) {
       if (!vmSurvives(e)) {
-        // restored on the next run, so that this VM's memory can be reclaimed first
-        this.#ruby = null;
-        this.#configured = false;
+        this.reset();
+        this.restarts++;
       }
       throw e;
     }
+  }
+
+  // The next run restores a new VM, so that this one's memory can be reclaimed first.
+  reset() {
+    this.#ruby = null;
+    this.#configured = false;
   }
 }

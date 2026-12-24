@@ -2,5 +2,8 @@ node_modules/
 .wrangler/
 dist/
 build/
+/backups/
+*.sqlite3*
+/tools/backup/.local-*
 *.log
 .dev.vars

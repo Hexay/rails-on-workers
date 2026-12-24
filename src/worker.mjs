@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { Backup } from "./backup.mjs";
 import { readBody } from "./body.mjs";
 import { Cable } from "./cable.mjs";
 import { durableDb, prepareDatabase, prepareInternalTables } from "./durable_db.mjs";
@@ -23,14 +24,24 @@ export function railsApp({ snapshot, memoryBlob, lazyIndex, lazyBlob, meta }) {
     constructor(ctx, env) {
       super(ctx, env);
       this.db = durableDb(ctx.storage);
-      this.needsMigration = prepareDatabase(this.db, meta.schema);
-      prepareInternalTables(this.db);
+      this.backups = new Backup(ctx, () => runtime.reset());
+      if (!this.backups.loading) {
+        this.needsMigration = prepareDatabase(this.db, meta.schema);
+        prepareInternalTables(this.db);
+      }
       this.cable = new Cable(ctx, (event) => this.run((ruby) => ruby.cable(event)));
       this.services = { db: this.db, broadcast: (stream, message) => this.cable.broadcast(stream, message) };
     }
 
+    // For other Workers of the account, through a binding. See src/backup.mjs
+    async backup(method, args) {
+      if (!Backup.METHODS.includes(method)) throw new Error(`no such method: ${method}`);
+      return this.backups[method](...args);
+    }
+
     // Run `work(ruby)` on an up-to-date database.
     run(work) {
+      if (this.backups.loading) throw new Error("the database is being replaced");
       return runtime.run(this.services, this.env.SECRET_KEY_BASE, (ruby) => {
         if (this.needsMigration) {
           ruby.migrate();
@@ -41,6 +52,7 @@ export function railsApp({ snapshot, memoryBlob, lazyIndex, lazyBlob, meta }) {
     }
 
     async scheduleJobs() {
+      if (this.backups.loading) return;
       const next = nextRunAt(this.db);
       if (next === null) return;
       const current = await this.ctx.storage.getAlarm();
@@ -48,6 +60,7 @@ export function railsApp({ snapshot, memoryBlob, lazyIndex, lazyBlob, meta }) {
     }
 
     async alarm() {
+      if (this.backups.loading) return; // the first request after the load schedules it again
       const result = runDueJobs(this.db, (job) => this.run((ruby) => ruby.perform(job)));
       console.log("jobs", JSON.stringify(result));
       await this.scheduleJobs();
@@ -73,6 +86,7 @@ export function railsApp({ snapshot, memoryBlob, lazyIndex, lazyBlob, meta }) {
     }
 
     async fetch(request) {
+      if (this.backups.loading) return new Response("A backup is being loaded. Try again soon.", { status: 503, headers: { "retry-after": "30" } });
       if (request.headers.get("upgrade")?.toLowerCase() === "websocket" && new URL(request.url).pathname === "/cable") {
         return this.cableEvent(() => this.cable.open(request));
       }

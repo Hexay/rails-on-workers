@@ -61,6 +61,8 @@ jobs:
       - name: Check the app
         if: matrix.name != 'demo'
         run: tools/app.sh ${{ matrix.name }} snapshot && tools/smoke.sh node "$APP/check.mjs" {}
+      - name: Save and load its database
+        run: tools/backup/check.sh ${{ matrix.name }}
       - name: Run the app's own tests
         if: matrix.name != 'demo'
         run: tools/suite/run.sh ${{ matrix.name }}
