@@ -1,5 +1,6 @@
 <% content_for :title, "Create an account" %>
 <h1>Create an account</h1>
+<p>Any email address works, as no mail is sent. Everyone can see the part before the @ next to your posts.</p>
 <%= form_with model: @user, url: registration_path do |form| %>
   <% @user.errors.full_messages.each do |message| %>
     <p class="error"><%= message %></p>

@@ -36,5 +36,6 @@
     <% if notice %><p class="notice"><%= notice %></p><% end %>
     <% if alert %><p class="error"><%= alert %></p><% end %>
     <%= yield %>
+    <footer><small>This is a public demo. Accounts, and everything posted with them, are deleted after <%= Expiring::LIFETIME.in_hours.to_i %> hours.</small></footer>
   </body>
 </html>

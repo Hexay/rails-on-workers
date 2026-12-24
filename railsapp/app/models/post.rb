@@ -1,4 +1,5 @@
 class Post < ApplicationRecord
+  include Expiring
   include ImageUpload
 
   # posts created before accounts existed have no author

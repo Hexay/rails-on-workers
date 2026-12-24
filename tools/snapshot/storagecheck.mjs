@@ -1,9 +1,8 @@
 // Check Active Storage below the HTTP limits: quotas, rollback, account deletion, byte ranges, and memory over many uploads.
 // usage: node tools/snapshot/storagecheck.mjs snapshot.wasm
 import { randomBytes } from "node:crypto";
-import { drive } from "../../src/host.mjs";
 import { nextRunAt, runDueJobs } from "../../src/jobs.mjs";
-import { loadSnapshot } from "./load.mjs";
+import { loadSnapshot, rubyIn } from "./load.mjs";
 
 const { restore, freshDb } = loadSnapshot(process.argv[2]);
 const vm = restore();
@@ -15,14 +14,12 @@ const check = (name, got, want) => {
   failures += !ok;
   console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${got}${ok ? "" : ` (want ${want})`}`);
 };
-// evaluate Ruby the way a request runs, returning its value as a string
-const ruby = (code) => {
-  vm.vm.eval(`WorkerBridge.start { $result = Rails.application.executor.wrap { ${code} }.to_s; nil }`);
-  drive(db, vm.host.message(), () => { vm.vm.eval("WorkerBridge.resume"); return vm.host.message(); });
-  return vm.vm.eval("$result").toString();
-};
+const ruby = rubyIn(vm);
 const count = (table) => db.exec(`SELECT COUNT(*) FROM ${table}`).rows[0][0];
-const runJobs = () => { while (nextRunAt(db) !== null) if (runDueJobs(db, vm.perform, { now: Date.now() + 1000 }).failed) throw new Error("job failed"); };
+const runJobs = () => {
+  const now = Date.now() + 1000;
+  while ((nextRunAt(db) ?? Infinity) <= now) if (runDueJobs(db, vm.perform, { now }).failed) throw new Error("job failed");
+};
 const mib = () => vm.instance.exports.memory.buffer.byteLength / 2 ** 20;
 
 const gif = Buffer.concat([Buffer.from("GIF89a"), randomBytes(2 * 2 ** 20 - 6)]);

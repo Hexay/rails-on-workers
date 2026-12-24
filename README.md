@@ -12,6 +12,7 @@ This is an experiment. It works, but read the [limits](#limits) before relying o
 ## What runs on it
 
 - **A demo app** (`railsapp/`, Rails 8.1): accounts, posts with photos, comments that appear live, background jobs.
+  [Try it](https://rails-on-workers.hexay123.workers.dev); what you post is deleted after a day.
 - **[Writebook](https://github.com/basecamp/writebook)** (`apps/writebook/`, Rails 8.2 from the main branch): an
   existing app from 37signals, built from its own repository. Its code is unchanged; a few config files are laid over it.
 

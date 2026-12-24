@@ -1,4 +1,6 @@
 class User < ApplicationRecord
+  include Expiring
+
   # before the posts lose their author, below; their text stays
   before_destroy { posts.with_attached_image.each { |post| post.image.purge_later } }
 
